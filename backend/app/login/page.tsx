@@ -12,6 +12,7 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const redirectTarget = searchParams.get("redirect") ?? "/dashboard";
   const errorParam = searchParams.get("error");
+  const sessionParam = searchParams.get("session");
 
   const supabase = createClient();
 
@@ -42,6 +43,8 @@ function LoginForm() {
         : errorParam === "missing_auth_code"
         ? "OAuth authentication code missing. Please try signing in again."
         : decodeURIComponent(errorParam)
+      : sessionParam === "expired"
+      ? "Your session expired or you are signed out. Please log in again to continue."
       : ""
   );
   const [successMessage, setSuccessMessage] = useState("");
@@ -94,7 +97,7 @@ function LoginForm() {
         setErrorMessage(error.message);
       } else {
         setSuccessMessage("Authenticated! Entering CampusGrow...");
-        router.push(redirectTarget);
+        router.replace(redirectTarget);
         router.refresh();
       }
     } finally {
@@ -114,7 +117,7 @@ function LoginForm() {
 
     setLoading(true);
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -136,8 +139,14 @@ function LoginForm() {
             knowledgeLevel: "Beginner",
           })
         );
-        setSuccessMessage("Account created! Please check your email to confirm, then sign in.");
-        setMode("login");
+        if (data?.session) {
+          setSuccessMessage("Account created! Entering your CampusGrow dashboard...");
+          router.replace("/dashboard");
+          router.refresh();
+        } else {
+          setSuccessMessage("Account created! Please check your email to confirm, then sign in.");
+          setMode("login");
+        }
       }
     } finally {
       setLoading(false);

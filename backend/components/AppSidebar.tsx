@@ -65,19 +65,6 @@ export default function AppSidebar() {
 
   const navItems = [
     {
-      label: "Home",
-      href: "/",
-      isActive: pathname === "/",
-      iconBg: "bg-[#B9E4C9]/40 text-[#16865A] border border-[#B9E4C9]",
-      activeIconBg: "bg-white text-[#16865A] shadow-xs",
-      icon: (
-        <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-        </svg>
-      ),
-      badge: null,
-    },
-    {
       label: "Dashboard",
       href: "/dashboard",
       isActive: pathname === "/dashboard",
@@ -196,6 +183,19 @@ export default function AppSidebar() {
         </span>
       ),
     },
+    {
+      label: "Subscription & Credits",
+      href: "/subscription",
+      isActive: pathname.startsWith("/subscription"),
+      iconBg: "bg-amber-50 text-amber-700 border border-amber-200",
+      activeIconBg: "bg-white text-amber-700 shadow-xs",
+      icon: (
+        <svg className="w-5 h-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+      ),
+      badge: null,
+    },
   ];
 
   return (
@@ -209,7 +209,7 @@ export default function AppSidebar() {
         <div className="flex items-center justify-between">
           {!isCollapsed ? (
             <div className="flex items-center justify-between w-full">
-              <BrandLogo subtitle="Grow Beyond the Classroom." />
+              <BrandLogo subtitle="Grow Beyond the Classroom." href="/dashboard" />
               <button
                 onClick={() => setIsCollapsed(true)}
                 className="hidden lg:flex p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
@@ -251,7 +251,7 @@ export default function AppSidebar() {
 
           {/* Mobile brand header */}
           <div className="flex lg:hidden items-center justify-between w-full">
-            <BrandLogo subtitle="Grow Beyond the Classroom." />
+            <BrandLogo subtitle="Grow Beyond the Classroom." href="/dashboard" />
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
@@ -436,12 +436,12 @@ export default function AppSidebar() {
                 <p className="text-[11px] text-amber-600 font-bold truncate">👑 Pro Member</p>
               ) : (
                 <Link
-                  href="/#pricing"
+                  href="/subscription"
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-1 text-[10px] font-black text-amber-700 bg-amber-100 hover:bg-amber-200 px-1.5 py-0.5 rounded transition"
-                  title="Upgrade to CampusGrow Pro"
+                  title="Manage Subscription & Credits"
                 >
-                  <span>Free • Upgrade</span>
+                  <span>Free • Credits</span>
                   <span>↗</span>
                 </Link>
               )}

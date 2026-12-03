@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import AmbientBackground from "@/components/AmbientBackground";
 import { ENGINEERING_DOMAINS, getAllHubCourses } from "@/data/engineeringHub";
@@ -13,7 +13,6 @@ interface ProgrammingLanguage {
   paradigm: string;
   tagline: string;
   industryUsage: string[];
-  difficulty: "Beginner" | "Intermediate" | "Advanced";
   lessonSlug: string;
 }
 
@@ -36,7 +35,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Procedural & Memory Management",
     tagline: "The mother of modern languages. Pointers, memory allocation, and kernel systems.",
     industryUsage: ["Linux Kernel", "Embedded Systems", "Operating Systems", "Game Engines"],
-    difficulty: "Beginner",
     lessonSlug: "c-programming",
   },
   {
@@ -46,7 +44,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Multi-paradigm & High Performance",
     tagline: "Ultra high-speed computing, Standard Template Library (STL), and competitive programming.",
     industryUsage: ["High-Frequency Trading", "Robotics", "Competitive Programming", "Browsers"],
-    difficulty: "Intermediate",
     lessonSlug: "programming-fundamentals",
   },
   {
@@ -56,7 +53,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Interpreted & Object-Oriented",
     tagline: "The global language for AI, data science, automation, and backend web APIs.",
     industryUsage: ["Machine Learning", "Generative AI", "Data Analytics", "FastAPI / Django"],
-    difficulty: "Beginner",
     lessonSlug: "variables-data-types",
   },
   {
@@ -66,7 +62,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Object-Oriented & JVM",
     tagline: "Robust enterprise banking, high-concurrency backends, and Spring Boot microservices.",
     industryUsage: ["Enterprise Banking", "Spring Boot", "Android", "Big Data (Apache Spark)"],
-    difficulty: "Intermediate",
     lessonSlug: "oop-classes-objects",
   },
   {
@@ -76,7 +71,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Event-Driven & Asynchronous",
     tagline: "The bedrock of modern web development, browsers, Node.js, and interactive UIs.",
     industryUsage: ["Full-Stack Web", "Node.js", "Express", "Browser APIs"],
-    difficulty: "Beginner",
     lessonSlug: "web-react-nextjs",
   },
   {
@@ -86,7 +80,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Typed JavaScript Superset",
     tagline: "Type safety, compile-time contracts, and scalable large-scale software engineering.",
     industryUsage: ["Next.js", "React", "Enterprise Full-Stack", "Node.js Backends"],
-    difficulty: "Intermediate",
     lessonSlug: "web-react-nextjs",
   },
   {
@@ -96,7 +89,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Concurrent & Compiled",
     tagline: "Designed by Google for high-scale network services, goroutines, and Kubernetes.",
     industryUsage: ["Docker / Kubernetes", "Cloud Microservices", "High-Throughput APIs"],
-    difficulty: "Intermediate",
     lessonSlug: "cloud-docker-containers",
   },
   {
@@ -106,7 +98,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Memory-Safe Systems Programming",
     tagline: "Zero-cost abstractions, borrow checker memory safety, and blazingly fast binaries.",
     industryUsage: ["Linux Kernel", "WebAssembly", "Cryptography", "High-Scale Infrastructure"],
-    difficulty: "Advanced",
     lessonSlug: "pointers-mini-project",
   },
   {
@@ -116,7 +107,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Declarative Query Language",
     tagline: "Relational database modeling, complex joins, indexing, and ACID transaction control.",
     industryUsage: ["PostgreSQL", "MySQL", "Data Warehousing", "Supabase"],
-    difficulty: "Beginner",
     lessonSlug: "dbms-sql-foundations",
   },
   {
@@ -126,7 +116,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Modern JVM & Android First",
     tagline: "Concise, expressive, null-safe language for modern Android and server-side JVM apps.",
     industryUsage: ["Modern Android", "Jetpack Compose", "Server-Side Spring Boot"],
-    difficulty: "Intermediate",
     lessonSlug: "oop-classes-objects",
   },
   {
@@ -136,7 +125,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Client-Optimized OOP",
     tagline: "Fast cross-platform app development for iOS, Android, web, and desktop from a single codebase.",
     industryUsage: ["Flutter", "Cross-Platform Mobile Apps", "Web UIs"],
-    difficulty: "Intermediate",
     lessonSlug: "web-react-nextjs",
   },
   {
@@ -146,7 +134,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Command-Line Automation",
     tagline: "Master Linux piping, environment automation, cron jobs, and DevOps workflows.",
     industryUsage: ["DevOps Automation", "Server Administration", "CI/CD Pipelines"],
-    difficulty: "Beginner",
     lessonSlug: "terminal-cli-basics",
   },
   {
@@ -156,7 +143,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Statistical & Matrix Computing",
     tagline: "Data modeling, statistical hypothesis testing, and academic data visualization.",
     industryUsage: ["Statistical Research", "Bioinformatics", "Data Analytics"],
-    difficulty: "Intermediate",
     lessonSlug: "ai-data-science-pandas",
   },
   {
@@ -166,7 +152,6 @@ const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
     paradigm: "Safe & Fast Apple Native",
     tagline: "Native app development for Apple ecosystem (iOS, iPadOS, macOS, watchOS, VisionOS).",
     industryUsage: ["iOS Apps", "SwiftUI", "macOS Software"],
-    difficulty: "Intermediate",
     lessonSlug: "oop-classes-objects",
   },
 ];
@@ -267,9 +252,20 @@ const ALL_CORE_SUBJECTS: CoreSubject[] = [
 export default function LearningHubPage() {
   const [activeTab, setActiveTab] = useState<"domains" | "subjects">("domains");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDifficulty, setSelectedDifficulty] = useState<string>("ALL");
   const [selectedDomainId, setSelectedDomainId] = useState<string>("ALL");
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
+  const [completedSlugs, setCompletedSlugs] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("completedLessons") || "[]");
+      if (Array.isArray(saved)) {
+        setCompletedSlugs(new Set(saved));
+      }
+    } catch {
+      // ignore storage read error
+    }
+  }, []);
 
   // Filtered Domains
   const filteredDomains = useMemo(() => {
@@ -288,9 +284,6 @@ export default function LearningHubPage() {
   // Filtered Languages
   const filteredLanguages = useMemo(() => {
     return ALL_PROGRAMMING_LANGUAGES.filter((lang) => {
-      if (selectedDifficulty !== "ALL" && lang.difficulty !== selectedDifficulty) {
-        return false;
-      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesName = lang.name.toLowerCase().includes(q);
@@ -300,7 +293,7 @@ export default function LearningHubPage() {
       }
       return true;
     });
-  }, [searchQuery, selectedDifficulty]);
+  }, [searchQuery]);
 
   // Filtered Core Subjects
   const filteredSubjects = useMemo(() => {
@@ -383,21 +376,9 @@ export default function LearningHubPage() {
             </div>
 
             {activeTab === "subjects" && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
-                <span className="text-xs font-bold text-slate-500 mr-1">Level:</span>
-                {["ALL", "Beginner", "Intermediate", "Advanced"].map((lvl) => (
-                  <button
-                    key={lvl}
-                    onClick={() => setSelectedDifficulty(lvl)}
-                    className={`px-3 py-1 rounded-lg text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
-                      selectedDifficulty === lvl
-                        ? "bg-[#16865A] text-white shadow-xs"
-                        : "bg-white/80 text-[var(--color-text-secondary)] hover:text-emerald-800 border border-slate-200"
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
+              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
+                <span>✓ {completedSlugs.size} completed</span>
+                <span className="text-slate-400">· Open any time for revision</span>
               </div>
             )}
           </div>
@@ -486,7 +467,7 @@ export default function LearningHubPage() {
                                     <span>{course.title}</span>
                                   </h4>
                                   <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                    {course.difficulty}
+                                    {course.modules.length} Modules
                                   </span>
                                 </div>
                                 <p className="text-[11px] text-[var(--color-text-secondary)] leading-snug line-clamp-2">
@@ -559,14 +540,12 @@ export default function LearningHubPage() {
                         <span className="text-2xl">{lang.icon}</span>
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            lang.difficulty === "Beginner"
+                            completedSlugs.has(lang.lessonSlug)
                               ? "bg-emerald-100 text-emerald-800"
-                              : lang.difficulty === "Intermediate"
-                              ? "bg-blue-100 text-blue-800"
-                              : "bg-purple-100 text-purple-800"
+                              : "bg-slate-100 text-slate-700"
                           }`}
                         >
-                          {lang.difficulty}
+                          {completedSlugs.has(lang.lessonSlug) ? "✓ Completed · Revise" : "Open Track"}
                         </span>
                       </div>
 

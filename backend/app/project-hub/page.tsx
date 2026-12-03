@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import ReactMarkdown from "react-markdown";
 import PaywallGate from "@/components/PaywallGate";
 import {
   AgentKitBuildResult,
@@ -14,57 +14,99 @@ import {
   ProjectValidationResult,
 } from "@/lib/agentkitEngine";
 import {
-  createWorkspaceProject,
   LanguageKey,
-  togglePortfolioStatus,
+  ProjectFile,
 } from "@/lib/workspaceProjects";
 
 export default function ProjectHubPage() {
   return (
     <PaywallGate featureKey="project-hub" previewMode={true}>
-      <VSCodeProjectHubIDE />
+      <AutonomousProjectHubIDE />
     </PaywallGate>
   );
 }
 
-const AI_MODELS = [
-  { id: "gemini-2.0-flash", name: "Gemini 2.0 Flash", badge: "Fastest", icon: "⚡" },
-  { id: "gemini-1.5-pro", name: "Gemini 1.5 Pro", badge: "Deep Reasoning", icon: "🧠" },
-  { id: "claude-3.5-sonnet", name: "Claude 3.5 Sonnet", badge: "Architecture", icon: "✨" },
-  { id: "gpt-4o", name: "GPT-4o", badge: "Production", icon: "🔥" },
-  { id: "deepseek-r1", name: "DeepSeek R1", badge: "Chain-of-Thought", icon: "🌐" },
-] as const;
-
-type ActivityTab = "explorer" | "search" | "git" | "debug" | "ai" | "settings";
-type BottomPanelTab = "terminal" | "output" | "problems" | "debug";
-
-function getFileLanguageBadge(filename: string): { label: string; color: string; icon: string } {
-  if (filename.endsWith(".c")) return { label: "C (Clang 16)", color: "text-blue-600 bg-blue-50 border-blue-200", icon: "🇨" };
-  if (filename.endsWith(".h")) return { label: "C Header", color: "text-purple-600 bg-purple-50 border-purple-200", icon: "📄" };
-  if (filename.endsWith(".py")) return { label: "Python 3.14", color: "text-amber-600 bg-amber-50 border-amber-200", icon: "🐍" };
-  if (filename.endsWith(".java")) return { label: "Java 21", color: "text-orange-600 bg-orange-50 border-orange-200", icon: "☕" };
-  if (filename.endsWith(".ts") || filename.endsWith(".tsx")) return { label: "TypeScript", color: "text-sky-600 bg-sky-50 border-sky-200", icon: "📘" };
-  if (filename.endsWith(".js")) return { label: "JavaScript", color: "text-yellow-600 bg-yellow-50 border-yellow-200", icon: "⚡" };
-  if (filename.endsWith(".json")) return { label: "JSON", color: "text-emerald-600 bg-emerald-50 border-emerald-200", icon: "📦" };
-  if (filename.endsWith(".md")) return { label: "Markdown", color: "text-slate-600 bg-slate-50 border-slate-200", icon: "📖" };
-  if (filename.toLowerCase().includes("makefile")) return { label: "Makefile", color: "text-rose-600 bg-rose-50 border-rose-200", icon: "⚙️" };
-  return { label: "Plain Text", color: "text-slate-600 bg-slate-50 border-slate-200", icon: "📄" };
+interface ModelOption {
+  id: string;
+  provider: string;
+  label: string;
+  creditMultiplier: number;
 }
 
-function VSCodeProjectHubIDE() {
-  const router = useRouter();
+interface SavedProjectMeta {
+  id: string;
+  title: string;
+  description: string;
+  prompt: string;
+  primary_language: string;
+  status: string;
+  credits_spent: number;
+  updated_at: string;
+}
 
-  // Active Project & State
+interface AgentExecutionStep {
+  stage: string;
+  status: "completed" | "failed" | "skipped";
+  detail: string;
+}
+
+interface AgentChatEntry {
+  id: string;
+  role: "user" | "agent";
+  text: string;
+  steps?: AgentExecutionStep[];
+  changedFiles?: string[];
+  creditsCharged?: number;
+}
+
+interface PendingEstimate {
+  prompt: string;
+  mode: "create" | "edit" | "debug";
+  language?: LanguageKey;
+  estimatedCredits: number;
+  minCredits: number;
+  maxCredits: number;
+  explanation: string;
+  balance: number;
+  canAfford: boolean;
+}
+
+type ActivityTab = "explorer" | "search" | "projects" | "git";
+type BottomPanelTab = "terminal" | "output" | "problems" | "preview";
+
+function getFileLanguageBadge(filename: string): { label: string; icon: string } {
+  if (filename.endsWith(".c")) return { label: "C11", icon: "🇨" };
+  if (filename.endsWith(".h")) return { label: "Header", icon: "📄" };
+  if (filename.endsWith(".py")) return { label: "Python 3", icon: "🐍" };
+  if (filename.endsWith(".java")) return { label: "Java", icon: "☕" };
+  if (filename.endsWith(".ts") || filename.endsWith(".tsx")) return { label: "TypeScript", icon: "📘" };
+  if (filename.endsWith(".js")) return { label: "JavaScript", icon: "⚡" };
+  if (filename.endsWith(".sql")) return { label: "SQL", icon: "🗄️" };
+  if (filename.endsWith(".html")) return { label: "HTML5", icon: "🌐" };
+  if (filename.endsWith(".css")) return { label: "CSS", icon: "🎨" };
+  if (filename.endsWith(".json")) return { label: "JSON", icon: "📦" };
+  if (filename.endsWith(".md")) return { label: "Markdown", icon: "📖" };
+  return { label: "Text", icon: "📄" };
+}
+
+function AutonomousProjectHubIDE() {
   const [activeProject, setActiveProject] = useState<AgentKitBuildResult | null>(null);
+  const [persistedProjectId, setPersistedProjectId] = useState<string | null>(null);
+  const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [mountedProjectId, setMountedProjectId] = useState<string | null>(null);
-  const [featuredInPortfolio, setFeaturedInPortfolio] = useState<boolean>(false);
-  const [selectedModel, setSelectedModel] = useState<string>("gemini-2.0-flash");
+  const [isRunning, setIsRunning] = useState(false);
 
-  // VS Code Layout State
+  // Real configured models & credits
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [selectedModel, setSelectedModel] = useState<string>("");
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
+  const [creditAllowance, setCreditAllowance] = useState<number>(60);
+
+  // IDE Layout State
   const [activeActivity, setActiveActivity] = useState<ActivityTab>("explorer");
-  const [showPrimarySidebar, setShowPrimarySidebar] = useState<boolean>(true);
-  const [showBottomPanel, setShowBottomPanel] = useState<boolean>(true);
+  const [showPrimarySidebar, setShowPrimarySidebar] = useState(true);
+  const [showBottomPanel, setShowBottomPanel] = useState(true);
+  const [showAgentPanel, setShowAgentPanel] = useState(true);
   const [activeBottomTab, setActiveBottomTab] = useState<BottomPanelTab>("terminal");
 
   // Editor State
@@ -74,56 +116,198 @@ function VSCodeProjectHubIDE() {
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [cursorPosition, setCursorPosition] = useState({ line: 1, col: 1 });
 
-  // Explorer Tree & Search State
+  // Explorer, Search, Rename & File Modals
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     include: true,
     src: true,
     tests: true,
+    db: true,
   });
   const [searchQuery, setSearchQuery] = useState("");
   const [newFileModalOpen, setNewFileModalOpen] = useState(false);
   const [newFileNameInput, setNewFileNameInput] = useState("");
+  const [renameTarget, setRenameTarget] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameProjectOpen, setRenameProjectOpen] = useState(false);
+  const [renameProjectInput, setRenameProjectInput] = useState("");
+  const [deleteConfirmProject, setDeleteConfirmProject] = useState<SavedProjectMeta | null>(null);
 
-  // Quality & Snapshots
+  // Diagnostics, Snapshots, Sandbox Output
   const [validationResult, setValidationResult] = useState<ProjectValidationResult | null>(null);
+  const [lastDiagnostics, setLastDiagnostics] = useState<string>("");
   const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>([]);
   const [showSnapshotModal, setShowSnapshotModal] = useState(false);
+  const [pendingEstimate, setPendingEstimate] = useState<PendingEstimate | null>(null);
 
-  // Terminal State
+  // Terminal
   const [terminalHistory, setTerminalHistory] = useState<
     Array<{ type: "input" | "output" | "error" | "system"; text: string }>
   >([
-    { type: "system", text: "CampusGrow Visual Studio Code Cloud Studio v2.4 (x86_64-darwin)" },
-    { type: "system", text: "Target Environment: Clang 16.0.0 LLVM / GCC 13.2 / Python 3.14.0a" },
-    { type: "output", text: "Type 'run' to compile & run, 'test' for test suite, 'ls', 'cat <file>', or 'help'." },
+    { type: "system", text: "CampusGrow Autonomous IDE Sandbox Initialized (Isolated Tempfs + Network Guard)" },
+    { type: "output", text: "Type 'run' to execute project in isolated sandbox, 'test', 'ls', 'cat <file>', or 'clear'." },
   ]);
   const [terminalInput, setTerminalInput] = useState("");
   const terminalBottomRef = useRef<HTMLDivElement | null>(null);
 
-  // AI Architect State
+  // Agent Conversation Panel
   const [agentPrompt, setAgentPrompt] = useState("");
-  const [copiedCodeNotice, setCopiedCodeNotice] = useState<string | null>(null);
+  const [agentMode, setAgentMode] = useState<"create" | "edit" | "debug">("create");
+  const [agentHistory, setAgentHistory] = useState<AgentChatEntry[]>([]);
+  const agentBottomRef = useRef<HTMLDivElement | null>(null);
 
-  // Initialize Default High-throughput LRU Cache Project
   useEffect(() => {
     const initial = buildAgentKitProject("High-throughput LRU cache in C11", "c");
     setActiveProject(initial);
-    if (initial.validation) setValidationResult(initial.validation);
-    if (initial.snapshots) setSnapshots(initial.snapshots);
-
+    setValidationResult(initial.validation || null);
+    setSnapshots(initial.snapshots || []);
     const fileNames = Object.keys(initial.files);
     setOpenTabs(fileNames.slice(0, 4));
     setActiveTabFile(fileNames[0] || "");
+
+    fetch("/api/ai/capabilities")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.models) && d.models.length > 0) {
+          setModels(d.models);
+          setSelectedModel(d.models[0].id);
+        }
+      })
+      .catch(() => {});
+
+    refreshCredits();
+    loadSavedProjects();
   }, []);
 
-  // Scroll terminal to bottom
   useEffect(() => {
-    if (showBottomPanel && activeBottomTab === "terminal") {
-      terminalBottomRef.current?.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [terminalHistory, showBottomPanel, activeBottomTab]);
+    terminalBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [terminalHistory]);
 
-  // Handle Tab Switching
+  useEffect(() => {
+    agentBottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [agentHistory, isGenerating]);
+
+  const refreshCredits = async () => {
+    try {
+      const res = await fetch("/api/credits", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.wallet) {
+          setCreditBalance(data.wallet.balance);
+          setCreditAllowance(data.wallet.monthlyAllowance);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const loadSavedProjects = async () => {
+    try {
+      const res = await fetch("/api/project-hub/projects", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setSavedProjects(data.projects || []);
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenSavedProject = async (proj: SavedProjectMeta) => {
+    try {
+      const res = await fetch(`/api/project-hub/projects?projectId=${proj.id}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const loadedFiles: Record<string, ProjectFile> = {};
+      for (const f of data.files || []) {
+        loadedFiles[f.path] = {
+          name: f.path,
+          language: (f.language || "python") as LanguageKey,
+          content: f.content || "",
+          size: (f.content || "").length,
+        };
+      }
+      const restored: AgentKitBuildResult = {
+        id: data.project.id,
+        title: data.project.title,
+        description: data.project.description || "",
+        language: (data.project.primary_language || "python") as LanguageKey,
+        tags: ["Saved Project"],
+        architectureRationale: data.project.architecture_plan?.rationale || "",
+        files: loadedFiles,
+        commits: [],
+        steps: [],
+      };
+      setActiveProject(restored);
+      setPersistedProjectId(data.project.id);
+      const keys = Object.keys(loadedFiles);
+      setOpenTabs(keys.slice(0, 4));
+      setActiveTabFile(keys[0] || "");
+      setAgentMode("edit");
+      setDirtyFiles({});
+      setSaveNotice(`Loaded: ${data.project.title}`);
+      setTimeout(() => setSaveNotice(null), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePersistWorkspaceChanges = async () => {
+    if (!activeProject || !persistedProjectId) {
+      setSaveNotice("Saved locally ✓");
+      setDirtyFiles({});
+      setTimeout(() => setSaveNotice(null), 1800);
+      return;
+    }
+
+    try {
+      await fetch("/api/project-hub/projects", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          projectId: persistedProjectId,
+          title: activeProject.title,
+          files: Object.fromEntries(
+            Object.entries(activeProject.files).map(([k, v]) => [
+              k,
+              { content: v.content, language: v.language },
+            ])
+          ),
+        }),
+      });
+      setDirtyFiles({});
+      setSaveNotice("Synced to Cloud Project DB ✓");
+      loadSavedProjects();
+    } catch {
+      setSaveNotice("Local save complete");
+    }
+    setTimeout(() => setSaveNotice(null), 2200);
+  };
+
+  const handleRenameProject = async () => {
+    if (!activeProject || !renameProjectInput.trim()) return;
+    const nextTitle = renameProjectInput.trim();
+    setActiveProject((prev) => (prev ? { ...prev, title: nextTitle } : null));
+    setRenameProjectOpen(false);
+    if (persistedProjectId) {
+      await fetch("/api/project-hub/projects", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: persistedProjectId, title: nextTitle }),
+      });
+      loadSavedProjects();
+    }
+  };
+
+  const handleDeleteSavedProject = async (proj: SavedProjectMeta) => {
+    await fetch(`/api/project-hub/projects?projectId=${proj.id}`, { method: "DELETE" });
+    setSavedProjects((prev) => prev.filter((p) => p.id !== proj.id));
+    if (persistedProjectId === proj.id) {
+      setPersistedProjectId(null);
+    }
+    setDeleteConfirmProject(null);
+  };
+
   const handleOpenFile = (filename: string) => {
     if (!openTabs.includes(filename)) {
       setOpenTabs((prev) => [...prev, filename]);
@@ -140,10 +324,8 @@ function VSCodeProjectHubIDE() {
     }
   };
 
-  // Handle Code Change
   const handleCodeChange = (newCode: string) => {
     if (!activeProject || !activeTabFile) return;
-
     setActiveProject((prev) => {
       if (!prev) return null;
       return {
@@ -158,34 +340,12 @@ function VSCodeProjectHubIDE() {
         },
       };
     });
-
     setDirtyFiles((prev) => ({ ...prev, [activeTabFile]: true }));
   };
 
-  // Keyboard shortcut Ctrl+S / Cmd+S
-  const handleSaveFile = () => {
-    if (!activeTabFile) return;
-    setDirtyFiles((prev) => ({ ...prev, [activeTabFile]: false }));
-    setSaveNotice(`Saved ${activeTabFile}`);
-    setTimeout(() => setSaveNotice(null), 2000);
-  };
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "s") {
-        e.preventDefault();
-        handleSaveFile();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [activeTabFile]);
-
-  // Create New File
   const handleCreateNewFile = () => {
     if (!newFileNameInput.trim() || !activeProject) return;
     const cleanName = newFileNameInput.trim();
-
     setActiveProject((prev) => {
       if (!prev) return null;
       return {
@@ -195,19 +355,38 @@ function VSCodeProjectHubIDE() {
           [cleanName]: {
             name: cleanName,
             language: activeProject.language,
-            content: `// ${cleanName}\n// Created in CampusGrow Project Hub\n\n`,
-            size: 50,
+            content: `// ${cleanName}\n`,
+            size: cleanName.length + 4,
           },
         },
       };
     });
-
     handleOpenFile(cleanName);
     setNewFileNameInput("");
     setNewFileModalOpen(false);
   };
 
-  // Delete File
+  const handleRenameFile = () => {
+    if (!renameTarget || !renameValue.trim() || !activeProject) return;
+    const nextPath = renameValue.trim();
+    if (nextPath === renameTarget) {
+      setRenameTarget(null);
+      return;
+    }
+    setActiveProject((prev) => {
+      if (!prev) return null;
+      const nextFiles = { ...prev.files };
+      const oldObj = nextFiles[renameTarget];
+      if (!oldObj) return prev;
+      delete nextFiles[renameTarget];
+      nextFiles[nextPath] = { ...oldObj, name: nextPath };
+      return { ...prev, files: nextFiles };
+    });
+    setOpenTabs((prev) => prev.map((t) => (t === renameTarget ? nextPath : t)));
+    if (activeTabFile === renameTarget) setActiveTabFile(nextPath);
+    setRenameTarget(null);
+  };
+
   const handleDeleteFile = (filename: string) => {
     if (!activeProject) return;
     if (confirm(`Delete ${filename}?`)) {
@@ -221,201 +400,308 @@ function VSCodeProjectHubIDE() {
     }
   };
 
-  // Run Tests Suite
-  const handleRunTests = () => {
+  // Real isolated sandbox execution
+  const handleRunInSandbox = async (overrideCmd?: string) => {
     if (!activeProject) return;
     setShowBottomPanel(true);
-    setActiveBottomTab("output");
+    setIsRunning(true);
 
-    setTerminalHistory((prev) => [
-      ...prev,
-      { type: "input", text: "make test" },
-      { type: "system", text: "Executing test suite runner..." },
-    ]);
-
-    const res = validateProjectCode(activeProject.files, activeProject.language);
-    setValidationResult(res);
-
-    setTerminalHistory((prev) => [
-      ...prev,
-      {
-        type: res.passed ? "output" : "error",
-        text: res.testOutput,
-      },
-    ]);
-  };
-
-  // Run Project Code
-  const handleRunProject = () => {
-    if (!activeProject) return;
-    setShowBottomPanel(true);
-    setActiveBottomTab("terminal");
-
-    const cmd = activeProject.language === "python" ? "python3 main.py" : "./bin/project_exec";
-    setTerminalHistory((prev) => [
-      ...prev,
-      { type: "input", text: cmd },
-      { type: "system", text: `[100%] Built target ${activeProject.title}` },
-      {
-        type: "output",
-        text:
-          validationResult?.testOutput ||
-          `>>> [Process exited with returncode 0]\nProgram output successfully rendered in ${activeProject.language} runtime.`,
-      },
-    ]);
-  };
-
-  // Mount to Workspace
-  const handleMountToWorkspace = () => {
-    if (!activeProject) return;
-    const projectFiles: Record<string, { name: string; content: string; language: LanguageKey; size: number; lastCommitMessage: string }> = {};
-
-    Object.entries(activeProject.files).forEach(([name, f]) => {
-      projectFiles[name] = {
-        name,
-        content: f.content,
-        language: f.language || activeProject.language,
-        size: f.size || f.content.length,
-        lastCommitMessage: "Initial scaffold from Project Hub",
-      };
-    });
-
-    const created = createWorkspaceProject({
-      title: activeProject.title,
-      description: activeProject.description,
-      language: activeProject.language,
-      inPortfolio: true,
-      tags: ["project-hub", activeProject.language, "production-build"],
-      files: projectFiles,
-    });
-
-    setMountedProjectId(created.id);
-    setSaveNotice("Mounted to Workspace Repositories ✓");
-    setTimeout(() => setSaveNotice(null), 3000);
-  };
-
-  // Star Portfolio Status
-  const handleTogglePortfolio = () => {
-    if (!activeProject) return;
-    if (mountedProjectId) {
-      togglePortfolioStatus(mountedProjectId);
+    const fileMap: Record<string, string> = {};
+    for (const [k, f] of Object.entries(activeProject.files)) {
+      fileMap[k] = f.content;
     }
-    setFeaturedInPortfolio((p) => !p);
+
+    const keys = Object.keys(activeProject.files);
+    const preferredEntry =
+      (activeTabFile && /\.(c|py|js|java|sql|sh)$/.test(activeTabFile) ? activeTabFile : undefined) ||
+      keys.find((k) => k === "src/main.c" || k === "main.c" || k === "main.py" || k === "index.js") ||
+      keys.find((k) => /\.(c|py|js|java|sql)$/.test(k));
+
+    const langToRun: "c" | "python" | "javascript" | "java" | "sql" | "bash" = overrideCmd
+      ? "bash"
+      : preferredEntry?.endsWith(".c")
+      ? "c"
+      : preferredEntry?.endsWith(".py")
+      ? "python"
+      : preferredEntry?.endsWith(".java")
+      ? "java"
+      : preferredEntry?.endsWith(".sql")
+      ? "sql"
+      : preferredEntry?.endsWith(".js")
+      ? "javascript"
+      : activeProject.language === "c" || activeProject.language === "python" || activeProject.language === "javascript"
+      ? activeProject.language
+      : "python";
+
+    const labelCmd = overrideCmd || `sandbox-run ${preferredEntry || langToRun}`;
+    setTerminalHistory((prev) => [
+      ...prev,
+      { type: "input", text: labelCmd },
+      { type: "system", text: `Running in isolated tempfs sandbox (${langToRun})...` },
+    ]);
+
+    try {
+      const res = await fetch("/api/terminal/execute", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          language: langToRun,
+          code: overrideCmd || (preferredEntry ? activeProject.files[preferredEntry]?.content : "") || "",
+          files: fileMap,
+          entryFile: overrideCmd ? undefined : preferredEntry,
+        }),
+      });
+      const data = await res.json();
+
+      if (data.stdout) {
+        setTerminalHistory((prev) => [...prev, { type: "output", text: data.stdout }]);
+      }
+      if (data.stderr) {
+        setTerminalHistory((prev) => [...prev, { type: "error", text: data.stderr }]);
+        setLastDiagnostics(data.stderr);
+        setActiveBottomTab("problems");
+      } else {
+        setLastDiagnostics("");
+      }
+      setTerminalHistory((prev) => [
+        ...prev,
+        {
+          type: data.success ? "system" : "error",
+          text: `[${data.compiler || langToRun}] Exit code ${data.exitCode ?? 0} in ${data.executionTimeMs ?? 0}ms`,
+        },
+      ]);
+
+      const staticVal = validateProjectCode(activeProject.files, activeProject.language);
+      setValidationResult({
+        ...staticVal,
+        passed: Boolean(data.success),
+        testOutput: data.stdout || data.stderr || staticVal.testOutput,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Sandbox execution failed.";
+      setTerminalHistory((prev) => [...prev, { type: "error", text: msg }]);
+      setLastDiagnostics(msg);
+    } finally {
+      setIsRunning(false);
+    }
   };
 
-  // Checkpoint Snapshot
+  // Pre-execution Cost Estimation before project generation
+  const requestAgentAction = async (
+    promptText: string,
+    modeOverride?: "create" | "edit" | "debug",
+    languageOverride?: LanguageKey
+  ) => {
+    const cleanPrompt = promptText.trim();
+    if (!cleanPrompt || isGenerating) return;
+    const modeToRun = modeOverride || agentMode;
+
+    if (modeToRun === "create") {
+      try {
+        const res = await fetch("/api/credits/estimate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            actionType: "project_generate",
+            prompt: cleanPrompt,
+            preferredModelId: selectedModel || undefined,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setPendingEstimate({
+            prompt: cleanPrompt,
+            mode: "create",
+            language: languageOverride,
+            estimatedCredits: data.estimate.estimatedCredits,
+            minCredits: data.estimate.minCredits,
+            maxCredits: data.estimate.maxCredits,
+            explanation: data.estimate.explanation,
+            balance: data.wallet.balance,
+            canAfford: data.canAfford,
+          });
+          return;
+        }
+      } catch {
+        // Proceed cleanly if unauthenticated or estimate unavailable
+      }
+    }
+
+    await executeAgentAction(cleanPrompt, modeToRun, languageOverride);
+  };
+
+  const executeAgentAction = async (
+    promptText: string,
+    modeToRun: "create" | "edit" | "debug",
+    languageOverride?: LanguageKey
+  ) => {
+    setPendingEstimate(null);
+    setIsGenerating(true);
+    setAgentPrompt("");
+
+    const userEntry: AgentChatEntry = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      text: `[${modeToRun.toUpperCase()}] ${promptText}`,
+    };
+    setAgentHistory((prev) => [...prev, userEntry]);
+
+    try {
+      const operationId = `project:${modeToRun}:${Date.now()}:${Math.random().toString(36).slice(2, 7)}`;
+      const res = await fetch("/api/agentkit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          prompt: promptText,
+          mode: modeToRun,
+          language: languageOverride || activeProject?.language,
+          model: selectedModel || undefined,
+          projectId: modeToRun === "create" ? undefined : persistedProjectId || undefined,
+          operationId,
+          existingFiles: modeToRun === "create" ? undefined : activeProject?.files,
+          diagnosticContext: modeToRun === "debug" ? lastDiagnostics : undefined,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setAgentHistory((prev) => [
+          ...prev,
+          {
+            id: `a-err-${Date.now()}`,
+            role: "agent",
+            text:
+              data.code === "INSUFFICIENT_CREDITS"
+                ? `Insufficient credits (${data.balance} available, ${data.required} needed). Visit Subscription & Credits to upgrade.`
+                : data.error || "Agent operation stopped safely.",
+          },
+        ]);
+        return;
+      }
+
+      if (typeof data.remainingCredits === "number") {
+        setCreditBalance(data.remainingCredits);
+      }
+
+      if (modeToRun === "create") {
+        const built: AgentKitBuildResult = {
+          id: data.projectId || `proj-${Date.now()}`,
+          title: data.title,
+          description: data.description,
+          language: data.language,
+          tags: data.tags || [],
+          architectureRationale: data.architectureRationale || "",
+          files: data.files,
+          commits: data.commits || [],
+          steps: data.steps || [],
+          validation: data.validation,
+        };
+        setActiveProject(built);
+        if (data.projectId) setPersistedProjectId(data.projectId);
+        const fnames = Object.keys(data.files || {});
+        setOpenTabs(fnames.slice(0, 4));
+        setActiveTabFile(fnames[0] || "");
+        setValidationResult(data.validation || null);
+        setDirtyFiles({});
+        setAgentMode("edit");
+        loadSavedProjects();
+      } else if (data.files && activeProject) {
+        setActiveProject({
+          ...activeProject,
+          files: data.files,
+        });
+        if (data.validation) setValidationResult(data.validation);
+        if (Array.isArray(data.changedFiles) && data.changedFiles.length > 0) {
+          const firstChanged = data.changedFiles.find((p: string) => !p.startsWith("deleted:"));
+          if (firstChanged) handleOpenFile(firstChanged);
+        }
+      }
+
+      if (data.sandboxCheck) {
+        if (!data.sandboxCheck.ok && data.sandboxCheck.stderr) {
+          setLastDiagnostics(data.sandboxCheck.stderr);
+        } else {
+          setLastDiagnostics("");
+        }
+      }
+
+      setAgentHistory((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "agent",
+          text:
+            data.agentReport ||
+            data.architectureRationale ||
+            `Completed ${modeToRun} using ${data.model || "CampusGrow Agent"}.`,
+          steps: data.steps,
+          changedFiles: data.changedFiles,
+          creditsCharged: data.creditsCharged,
+        },
+      ]);
+    } catch (err) {
+      setAgentHistory((prev) => [
+        ...prev,
+        {
+          id: `a-err-${Date.now()}`,
+          role: "agent",
+          text: err instanceof Error ? err.message : "Agent request failed. Any deducted credits were refunded.",
+        },
+      ]);
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
   const handleCaptureSnapshot = () => {
     if (!activeProject) return;
-    const newSnapshot: ProjectSnapshot = {
+    const snap: ProjectSnapshot = {
       id: `snap_${Date.now()}`,
       timestamp: new Date().toLocaleTimeString(),
-      name: `Checkpoint ${snapshots.length + 1} (${activeTabFile || "All Files"})`,
+      name: `Checkpoint ${snapshots.length + 1}`,
       files: JSON.parse(JSON.stringify(activeProject.files)),
     };
-    setSnapshots((prev) => [newSnapshot, ...prev]);
-    setSaveNotice("Snapshot captured ✓");
-    setTimeout(() => setSaveNotice(null), 2000);
+    setSnapshots((prev) => [snap, ...prev]);
+    setSaveNotice("Snapshot saved ✓");
+    setTimeout(() => setSaveNotice(null), 1800);
   };
 
-  // Rollback to Snapshot
   const handleRollback = (snap: ProjectSnapshot) => {
     if (!activeProject) return;
-    setActiveProject((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        files: JSON.parse(JSON.stringify(snap.files)),
-      };
-    });
+    setActiveProject({ ...activeProject, files: JSON.parse(JSON.stringify(snap.files)) });
     setDirtyFiles({});
     setShowSnapshotModal(false);
-    setSaveNotice(`Rolled back to ${snap.name}`);
-    setTimeout(() => setSaveNotice(null), 2500);
   };
 
-  // Terminal Input Dispatcher
   const handleTerminalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cmd = terminalInput.trim();
     if (!cmd) return;
-
-    setTerminalHistory((prev) => [...prev, { type: "input", text: cmd }]);
     setTerminalInput("");
 
     if (cmd === "clear") {
       setTerminalHistory([]);
       return;
     }
-    if (cmd === "help") {
+    if (cmd === "ls") {
       setTerminalHistory((prev) => [
         ...prev,
-        {
-          type: "output",
-          text:
-            "Available commands:\n  run         - Compile and execute active project\n  test        - Run automated unit test suite\n  ls          - List repository files\n  cat <file>  - View contents of file\n  clear       - Clear terminal output\n  help        - Show this help manual",
-        },
+        { type: "input", text: cmd },
+        { type: "output", text: Object.keys(activeProject?.files || {}).join("  ") },
       ]);
       return;
     }
-    if (cmd === "ls") {
-      const filesList = Object.keys(activeProject?.files || {}).join("  ");
-      setTerminalHistory((prev) => [...prev, { type: "output", text: filesList }]);
+    if (cmd === "run" || cmd === "test") {
+      handleRunInSandbox();
       return;
     }
-    if (cmd.startsWith("cat ")) {
-      const targetFile = cmd.slice(4).trim();
-      const fileData = activeProject?.files[targetFile];
-      if (fileData) {
-        setTerminalHistory((prev) => [...prev, { type: "output", text: fileData.content }]);
-      } else {
-        setTerminalHistory((prev) => [
-          ...prev,
-          { type: "error", text: `cat: ${targetFile}: No such file or directory` },
-        ]);
-      }
-      return;
-    }
-    if (cmd === "run") {
-      handleRunProject();
-      return;
-    }
-    if (cmd === "test") {
-      handleRunTests();
-      return;
-    }
-
-    setTerminalHistory((prev) => [
-      ...prev,
-      { type: "error", text: `zsh: command not found: ${cmd}. Type 'help' for available commands.` },
-    ]);
+    handleRunInSandbox(cmd);
   };
 
-  // AI Generation
-  const handleGenerateProject = (blueprintPrompt?: string, blueprintLang?: LanguageKey) => {
-    const promptToUse = blueprintPrompt || agentPrompt;
-    if (!promptToUse.trim()) return;
-
-    setIsGenerating(true);
-    setTimeout(() => {
-      const newProj = buildAgentKitProject(promptToUse, blueprintLang || activeProject?.language || "c");
-      setActiveProject(newProj);
-      if (newProj.validation) setValidationResult(newProj.validation);
-      if (newProj.snapshots) setSnapshots(newProj.snapshots);
-
-      const files = Object.keys(newProj.files);
-      setOpenTabs(files.slice(0, 4));
-      setActiveTabFile(files[0] || "");
-      setIsGenerating(false);
-      setSaveNotice(`Architected: ${newProj.title}`);
-      setTimeout(() => setSaveNotice(null), 3000);
-    }, 800);
-  };
-
-  // Organize Files into Folders
-  const organizeFiles = (files: Record<string, any>) => {
+  const organizeFiles = (files: Record<string, ProjectFile>) => {
     const folders: Record<string, string[]> = {};
     const rootFiles: string[] = [];
-
     for (const fileName of Object.keys(files)) {
       if (fileName.includes("/")) {
         const [folder, ...rest] = fileName.split("/");
@@ -428,952 +714,819 @@ function VSCodeProjectHubIDE() {
     return { folders, rootFiles };
   };
 
-  const fileHierarchy = activeProject ? organizeFiles(activeProject.files) : { folders: {}, rootFiles: [] };
+  const fileHierarchy = activeProject
+    ? organizeFiles(activeProject.files)
+    : { folders: {}, rootFiles: [] };
   const activeFileObj = activeProject && activeTabFile ? activeProject.files[activeTabFile] : null;
   const activeFileContent = activeFileObj ? activeFileObj.content : "";
   const linesCount = activeFileContent ? activeFileContent.split("\n").length : 0;
-  const activeFileBadge = activeTabFile ? getFileLanguageBadge(activeTabFile) : { label: "No File", color: "", icon: "📄" };
+  const activeFileBadge = activeTabFile
+    ? getFileLanguageBadge(activeTabFile)
+    : { label: "Text", icon: "📄" };
+
+  // Build HTML preview document if project contains HTML/CSS/JS or Markdown README
+  const htmlFileKey = Object.keys(activeProject?.files || {}).find((f) => f.endsWith(".html"));
+  const previewHtml = htmlFileKey ? activeProject?.files[htmlFileKey]?.content : null;
 
   return (
-    <div className="h-screen w-screen bg-[#F8FAFC] text-[#102B24] flex flex-col overflow-hidden font-sans select-none">
-      {/* ── 1. VS CODE TOP APPLICATION BAR ───────────────────────────── */}
-      <header className="h-10 bg-[#FFFFFF] border-b border-[#E2E8F0] px-3 flex items-center justify-between shrink-0 text-xs shadow-xs z-20">
-        {/* Left: Branding & Breadcrumb */}
-        <div className="flex items-center gap-3">
-          <Link href="/dashboard" className="flex items-center gap-2 hover:opacity-80 transition">
-            <span className="relative flex h-6 w-6 shrink-0 items-center justify-center rounded-md overflow-hidden border border-[#B9E4C9] bg-emerald-50">
-              <Image
-                src="/campusgrow-icon.png"
-                alt="CampusGrow"
-                fill
-                unoptimized
-                className="object-cover"
-                priority
-              />
+    <div className="h-screen w-screen bg-[#F8FAFC] dark:bg-[#090F0D] text-[#102B24] dark:text-slate-100 flex flex-col overflow-hidden font-sans">
+      {/* ── Top IDE Header ── */}
+      <header className="h-11 bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-white/10 px-3 flex items-center justify-between shrink-0 text-xs z-20">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Link href="/dashboard" className="flex items-center gap-2 hover:opacity-80 shrink-0">
+            <span className="relative flex h-6 w-6 items-center justify-center rounded-md overflow-hidden border border-emerald-400/50 bg-emerald-50">
+              <Image src="/campusgrow-icon.png" alt="CampusGrow" fill unoptimized className="object-cover" />
             </span>
-            <span className="font-bold text-[#102B24] tracking-tight">CampusGrow</span>
-            <span className="text-[#94A3B8]">/</span>
-            <span className="font-semibold text-[#16865A]">Project Hub</span>
+            <span className="font-black tracking-tight hidden sm:inline">Project Hub IDE</span>
           </Link>
 
-          <span className="text-[#CBD5E1]">|</span>
+          <span className="text-slate-300 dark:text-slate-700">|</span>
 
-          {/* Project Title & Status */}
-          <div className="flex items-center gap-2">
-            <span className="font-semibold text-[#102B24] bg-[#F1F5F9] border border-[#E2E8F0] px-2 py-0.5 rounded text-[11px] truncate max-w-xs">
-              {activeProject ? activeProject.title : "LRU Cache in C"}
+          <button
+            type="button"
+            onClick={() => {
+              setRenameProjectInput(activeProject?.title || "");
+              setRenameProjectOpen(true);
+            }}
+            className="font-bold bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 px-2.5 py-1 rounded-lg truncate max-w-[200px] sm:max-w-xs hover:border-[#16865A] cursor-pointer"
+            title="Click to rename project"
+          >
+            {activeProject?.title || "Untitled Project"} ✎
+          </button>
+
+          {saveNotice && (
+            <span className="text-[11px] font-bold text-[#16865A] dark:text-emerald-400">
+              {saveNotice}
             </span>
-            {validationResult && (
-              <span
-                className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                  validationResult.passed
-                    ? "bg-emerald-50 text-[#0B7650] border-emerald-300"
-                    : "bg-amber-50 text-amber-800 border-amber-300"
-                }`}
-              >
-                {validationResult.passed ? "✓ Passed" : `⚠️ ${validationResult.warningsCount} warnings`}
-              </span>
-            )}
-            {saveNotice && (
-              <span className="text-[11px] font-bold text-[#16865A] animate-pulse">
-                {saveNotice}
-              </span>
-            )}
-          </div>
+          )}
         </div>
 
-        {/* Center: Search / Command Palette Bar */}
-        <div className="hidden md:flex items-center justify-center flex-1 max-w-md mx-4">
-          <div className="w-full flex items-center gap-1.5 bg-[#F1F5F9] border border-[#CBD5E1] rounded-md px-2.5 py-1 text-slate-500 text-[11px]">
-            <span>🔍</span>
-            <span className="truncate">project-hub &gt; {activeTabFile || "search files (Cmd+P)"}</span>
-          </div>
-        </div>
-
-        {/* Right: Quick Action Controls */}
-        <div className="flex items-center gap-2">
-          {/* Run Code */}
-          <button
-            onClick={handleRunProject}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#16865A] hover:bg-[#0B7650] text-white text-xs font-bold transition cursor-pointer shadow-xs active:scale-95"
-            title="Execute project"
-          >
-            <span>▶</span>
-            <span>Run</span>
-          </button>
-
-          {/* Test Suite */}
-          <button
-            onClick={handleRunTests}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md bg-white hover:bg-[#F1F5F9] text-[#102B24] border border-[#CBD5E1] text-xs font-semibold transition cursor-pointer shadow-xs"
-            title="Run Unit Tests"
-          >
-            <span>🧪</span>
-            <span className="hidden sm:inline">Tests</span>
-          </button>
-
-          {/* Snapshot */}
-          <button
-            onClick={handleCaptureSnapshot}
-            className="hidden lg:flex items-center gap-1 px-2 py-1 rounded-md bg-white hover:bg-[#F1F5F9] text-[#557267] border border-[#CBD5E1] text-xs font-medium transition cursor-pointer"
-            title="Capture snapshot checkpoint"
-          >
-            <span>📸</span>
-            <span>Snapshot</span>
-          </button>
-
-          {/* Rollback */}
-          {snapshots.length > 0 && (
-            <button
-              onClick={() => setShowSnapshotModal(true)}
-              className="flex items-center gap-1 px-2 py-1 rounded-md bg-white hover:bg-[#F1F5F9] text-[#16865A] border border-[#B9E4C9] text-xs font-semibold transition cursor-pointer"
-              title="Rollback snapshots"
+        <div className="flex items-center gap-2 shrink-0">
+          {creditBalance !== null && (
+            <Link
+              href="/subscription"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/40 text-[11px] font-bold text-[#0B7650] dark:text-emerald-300"
             >
-              <span>⏪</span>
-              <span className="hidden sm:inline">Rollback ({snapshots.length})</span>
-            </button>
+              <span>💳</span>
+              <span>{creditBalance}/{creditAllowance} cr</span>
+            </Link>
           )}
 
-          {/* Mount to Workspace */}
           <button
-            onClick={handleMountToWorkspace}
-            className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold transition border cursor-pointer ${
-              mountedProjectId
-                ? "bg-emerald-50 text-[#0B7650] border-emerald-300"
-                : "bg-white hover:bg-[#F1F5F9] text-[#102B24] border-[#CBD5E1]"
-            }`}
-            title="Save to Workspace Repositories"
+            type="button"
+            onClick={() => handleRunInSandbox()}
+            disabled={isRunning}
+            className="px-3 py-1 rounded-lg bg-[#16865A] hover:bg-[#0B7650] text-white font-bold transition cursor-pointer disabled:opacity-50"
           >
-            <span>{mountedProjectId ? "✓ Mounted" : "💾 Mount"}</span>
+            {isRunning ? "Running..." : "▶ Run Sandbox"}
           </button>
 
-          {/* Portfolio Star */}
           <button
-            onClick={handleTogglePortfolio}
-            className={`px-2 py-1 rounded-md border text-xs font-bold transition cursor-pointer ${
-              featuredInPortfolio
-                ? "bg-amber-100 text-amber-800 border-amber-300"
-                : "bg-white text-[#557267] border-[#CBD5E1] hover:text-[#102B24]"
-            }`}
-            title="Star for Recruiter Portfolio"
+            type="button"
+            onClick={handlePersistWorkspaceChanges}
+            className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 font-bold hover:border-[#16865A] cursor-pointer"
           >
-            ⭐ {featuredInPortfolio ? "Starred" : "Star"}
+            💾 Save
           </button>
 
-          {/* Toggle Panel Button */}
           <button
-            onClick={() => setShowBottomPanel((p) => !p)}
-            className={`p-1.5 rounded-md border text-xs transition cursor-pointer ${
-              showBottomPanel
-                ? "bg-[#E2E8F0] text-[#102B24] border-[#CBD5E1]"
-                : "bg-white text-[#557267] border-[#CBD5E1] hover:bg-[#F1F5F9]"
+            type="button"
+            onClick={() => setShowAgentPanel(!showAgentPanel)}
+            className={`px-2.5 py-1 rounded-lg font-bold border cursor-pointer transition ${
+              showAgentPanel
+                ? "bg-indigo-600 text-white border-indigo-600"
+                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-white/10"
             }`}
-            title="Toggle Bottom Terminal Panel"
           >
-            ▤
+            🤖 Agent
           </button>
         </div>
       </header>
 
-      {/* ── 2. MAIN WORKSPACE AREA ───────────────────────────────────── */}
-      <div className="flex-1 flex overflow-hidden">
-        {/* ── 2A. LEFT ACTIVITY BAR (48px, VS Code Authentic) ────────── */}
-        <aside className="w-12 bg-[#F1F5F9] border-r border-[#E2E8F0] flex flex-col items-center justify-between py-2 shrink-0 z-10">
-          <div className="flex flex-col items-center gap-1 w-full">
-            {/* Explorer */}
+      {/* ── Main IDE Body ── */}
+      <div className="flex-1 flex overflow-hidden min-h-0">
+        {/* Activity Bar */}
+        <aside className="w-11 bg-slate-100 dark:bg-slate-900 border-r border-slate-200 dark:border-white/10 flex flex-col items-center py-2.5 gap-2.5 shrink-0">
+          {[
+            { id: "explorer", icon: "📁", title: "File Explorer" },
+            { id: "search", icon: "🔍", title: "Search Files" },
+            { id: "projects", icon: "🗂️", title: "My Saved Projects" },
+            { id: "git", icon: "🌿", title: "Snapshots & History" },
+          ].map((item) => (
             <button
+              key={item.id}
+              type="button"
               onClick={() => {
-                if (activeActivity === "explorer") {
-                  setShowPrimarySidebar((p) => !p);
+                if (activeActivity === item.id && showPrimarySidebar) {
+                  setShowPrimarySidebar(false);
                 } else {
-                  setActiveActivity("explorer");
+                  setActiveActivity(item.id as ActivityTab);
                   setShowPrimarySidebar(true);
                 }
               }}
-              className={`w-full py-2.5 flex items-center justify-center text-base transition relative cursor-pointer ${
-                activeActivity === "explorer" && showPrimarySidebar
-                  ? "text-[#16865A] bg-white border-l-2 border-[#16865A]"
-                  : "text-[#64748B] hover:text-[#102B24] hover:bg-slate-200/50"
+              title={item.title}
+              className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm cursor-pointer transition ${
+                activeActivity === item.id && showPrimarySidebar
+                  ? "bg-white dark:bg-slate-800 shadow-xs border border-emerald-400/50"
+                  : "opacity-70 hover:opacity-100"
               }`}
-              title="Explorer (Cmd+Shift+E)"
             >
-              📁
+              {item.icon}
             </button>
-
-            {/* Search */}
-            <button
-              onClick={() => {
-                if (activeActivity === "search") {
-                  setShowPrimarySidebar((p) => !p);
-                } else {
-                  setActiveActivity("search");
-                  setShowPrimarySidebar(true);
-                }
-              }}
-              className={`w-full py-2.5 flex items-center justify-center text-base transition relative cursor-pointer ${
-                activeActivity === "search" && showPrimarySidebar
-                  ? "text-[#16865A] bg-white border-l-2 border-[#16865A]"
-                  : "text-[#64748B] hover:text-[#102B24] hover:bg-slate-200/50"
-              }`}
-              title="Search (Cmd+Shift+F)"
-            >
-              🔍
-            </button>
-
-            {/* Source Control / Git */}
-            <button
-              onClick={() => {
-                if (activeActivity === "git") {
-                  setShowPrimarySidebar((p) => !p);
-                } else {
-                  setActiveActivity("git");
-                  setShowPrimarySidebar(true);
-                }
-              }}
-              className={`w-full py-2.5 flex items-center justify-center text-base transition relative cursor-pointer ${
-                activeActivity === "git" && showPrimarySidebar
-                  ? "text-[#16865A] bg-white border-l-2 border-[#16865A]"
-                  : "text-[#64748B] hover:text-[#102B24] hover:bg-slate-200/50"
-              }`}
-              title="Source Control"
-            >
-              🌿
-            </button>
-
-            {/* Run & Debug */}
-            <button
-              onClick={() => {
-                if (activeActivity === "debug") {
-                  setShowPrimarySidebar((p) => !p);
-                } else {
-                  setActiveActivity("debug");
-                  setShowPrimarySidebar(true);
-                }
-              }}
-              className={`w-full py-2.5 flex items-center justify-center text-base transition relative cursor-pointer ${
-                activeActivity === "debug" && showPrimarySidebar
-                  ? "text-[#16865A] bg-white border-l-2 border-[#16865A]"
-                  : "text-[#64748B] hover:text-[#102B24] hover:bg-slate-200/50"
-              }`}
-              title="Run & Debug"
-            >
-              ▶️
-            </button>
-
-            {/* AI Assistant */}
-            <button
-              onClick={() => {
-                if (activeActivity === "ai") {
-                  setShowPrimarySidebar((p) => !p);
-                } else {
-                  setActiveActivity("ai");
-                  setShowPrimarySidebar(true);
-                }
-              }}
-              className={`w-full py-2.5 flex items-center justify-center text-base transition relative cursor-pointer ${
-                activeActivity === "ai" && showPrimarySidebar
-                  ? "text-[#16865A] bg-white border-l-2 border-[#16865A]"
-                  : "text-[#64748B] hover:text-[#102B24] hover:bg-slate-200/50"
-              }`}
-              title="AI Copilot & Blueprints"
-            >
-              🤖
-            </button>
-          </div>
-
-          {/* Bottom Settings */}
-          <div className="flex flex-col items-center gap-1 w-full">
-            <button
-              onClick={() => {
-                if (activeActivity === "settings") {
-                  setShowPrimarySidebar((p) => !p);
-                } else {
-                  setActiveActivity("settings");
-                  setShowPrimarySidebar(true);
-                }
-              }}
-              className="w-full py-2 flex items-center justify-center text-base text-[#64748B] hover:text-[#102B24] hover:bg-slate-200/50 transition cursor-pointer"
-              title="Settings"
-            >
-              ⚙️
-            </button>
-          </div>
+          ))}
         </aside>
 
-        {/* ── 2B. PRIMARY SIDEBAR DRAWER (250px) ──────────────────────── */}
+        {/* Left Sidebar */}
         {showPrimarySidebar && (
-          <aside className="w-64 bg-[#FAFAFA] border-r border-[#E2E8F0] flex flex-col shrink-0 text-xs font-sans">
-            {/* Header: Activity Title & Action Icons */}
-            <div className="h-9 px-3 flex items-center justify-between border-b border-[#E2E8F0] text-[11px] font-bold text-[#64748B] uppercase tracking-wider bg-[#F8FAFC]">
-              <span>
-                {activeActivity === "explorer" && "EXPLORER: PROJECT-HUB"}
-                {activeActivity === "search" && "SEARCH IN PROJECT"}
-                {activeActivity === "git" && "SOURCE CONTROL: GIT"}
-                {activeActivity === "debug" && "RUN & DEBUG"}
-                {activeActivity === "ai" && "AI COPILOT ARCHITECT"}
-                {activeActivity === "settings" && "STUDIO SETTINGS"}
-              </span>
-
+          <aside className="w-60 bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-white/10 flex flex-col shrink-0 overflow-hidden">
+            <div className="h-9 px-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-slate-500">
+              <span>{activeActivity}</span>
               {activeActivity === "explorer" && (
-                <div className="flex items-center gap-1 text-slate-500">
-                  <button
-                    onClick={() => setNewFileModalOpen(true)}
-                    className="p-1 hover:text-[#16865A] hover:bg-white rounded transition cursor-pointer"
-                    title="New File"
-                  >
-                    +
-                  </button>
-                  <button
-                    onClick={() => setExpandedFolders((p) => ({ include: !p.include, src: !p.src, tests: !p.tests }))}
-                    className="p-1 hover:text-[#16865A] hover:bg-white rounded transition cursor-pointer"
-                    title="Toggle Folders"
-                  >
-                    📂
-                  </button>
-                  <button
-                    onClick={() => setShowPrimarySidebar(false)}
-                    className="p-1 hover:text-[#16865A] hover:bg-white rounded transition cursor-pointer"
-                    title="Hide Sidebar"
-                  >
-                    ✕
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setNewFileModalOpen(true)}
+                  className="text-xs px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950 text-[#16865A] font-bold cursor-pointer"
+                  title="New File"
+                >
+                  ＋ File
+                </button>
               )}
             </div>
 
-            {/* Content for Explorer */}
             {activeActivity === "explorer" && (
-              <div className="flex-1 overflow-y-auto">
-                {/* 1. OPEN EDITORS Section */}
-                <div className="border-b border-[#E2E8F0]">
-                  <div className="px-3 py-1 bg-[#F1F5F9] text-[10px] font-bold text-[#64748B] uppercase flex items-center justify-between">
-                    <span>OPEN EDITORS</span>
-                    <span className="text-[10px] font-normal">{openTabs.length}</span>
-                  </div>
-                  <div className="py-1">
-                    {openTabs.map((tab) => {
-                      const isActive = activeTabFile === tab;
-                      const isDirty = dirtyFiles[tab];
-                      const badge = getFileLanguageBadge(tab);
-                      return (
-                        <div
-                          key={tab}
-                          onClick={() => setActiveTabFile(tab)}
-                          className={`px-3 py-1 flex items-center justify-between cursor-pointer text-xs transition group ${
-                            isActive
-                              ? "bg-white font-bold text-[#16865A] border-l-2 border-[#16865A]"
-                              : "text-[#334155] hover:bg-slate-200/50"
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 truncate">
-                            <span>{badge.icon}</span>
-                            <span className="truncate">{tab}</span>
-                            {isDirty && <span className="text-amber-500 font-bold">●</span>}
-                          </div>
-                          <button
-                            onClick={(e) => handleCloseTab(tab, e)}
-                            className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 px-1 text-xs"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 2. PROJECT FILES TREE Section */}
-                <div className="p-2">
-                  <div className="text-[10px] font-bold text-[#64748B] uppercase px-1 py-1">
-                    PROJECT FILES
-                  </div>
-
-                  <div className="space-y-0.5 font-mono text-xs">
-                    {/* Folders */}
-                    {Object.entries(fileHierarchy.folders).map(([folderName, files]) => {
-                      const isExpanded = expandedFolders[folderName] ?? true;
-                      return (
-                        <div key={folderName}>
-                          <div
-                            onClick={() =>
-                              setExpandedFolders((prev) => ({ ...prev, [folderName]: !isExpanded }))
-                            }
-                            className="px-2 py-1 rounded text-[#334155] hover:bg-slate-200/50 flex items-center gap-1.5 cursor-pointer font-bold transition"
-                          >
-                            <span className="text-[10px] text-slate-400">{isExpanded ? "▾" : "▸"}</span>
-                            <span>📁</span>
-                            <span>{folderName}</span>
-                          </div>
-
-                          {isExpanded && (
-                            <div className="ml-3 border-l border-[#CBD5E1] pl-2 space-y-0.5">
-                              {files.map((fname) => {
-                                const fullPath = `${folderName}/${fname}`;
-                                const isActive = activeTabFile === fullPath;
-                                const isDirty = dirtyFiles[fullPath];
-                                const badge = getFileLanguageBadge(fname);
-                                return (
-                                  <div
-                                    key={fname}
-                                    onClick={() => handleOpenFile(fullPath)}
-                                    className={`group px-2 py-1 rounded flex items-center justify-between cursor-pointer transition text-xs ${
-                                      isActive
-                                        ? "bg-white text-[#16865A] font-bold border border-[#B9E4C9] shadow-2xs"
-                                        : "text-[#334155] hover:bg-slate-200/50"
-                                    }`}
+              <div className="flex-1 overflow-y-auto p-2 space-y-1 font-mono text-xs">
+                {Object.entries(fileHierarchy.folders).map(([folder, fnames]) => {
+                  const open = expandedFolders[folder] ?? true;
+                  return (
+                    <div key={folder}>
+                      <div
+                        onClick={() =>
+                          setExpandedFolders((prev) => ({ ...prev, [folder]: !open }))
+                        }
+                        className="px-2 py-1 rounded hover:bg-slate-100 dark:hover:bg-white/5 font-bold cursor-pointer flex items-center gap-1.5"
+                      >
+                        <span>{open ? "▾" : "▸"}</span>
+                        <span>📁 {folder}</span>
+                      </div>
+                      {open && (
+                        <div className="ml-3 pl-2 border-l border-slate-200 dark:border-white/10 space-y-0.5">
+                          {fnames.map((fn) => {
+                            const fullPath = `${folder}/${fn}`;
+                            const active = activeTabFile === fullPath;
+                            return (
+                              <div
+                                key={fullPath}
+                                onClick={() => handleOpenFile(fullPath)}
+                                className={`group px-2 py-1 rounded flex items-center justify-between cursor-pointer ${
+                                  active
+                                    ? "bg-emerald-50 dark:bg-emerald-950/60 text-[#16865A] dark:text-emerald-300 font-bold"
+                                    : "hover:bg-slate-100 dark:hover:bg-white/5"
+                                }`}
+                              >
+                                <span className="truncate">
+                                  {getFileLanguageBadge(fn).icon} {fn}
+                                  {dirtyFiles[fullPath] ? " ●" : ""}
+                                </span>
+                                <span className="hidden group-hover:flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setRenameTarget(fullPath);
+                                      setRenameValue(fullPath);
+                                    }}
+                                    title="Rename"
+                                    className="text-[10px] hover:text-emerald-600 cursor-pointer"
                                   >
-                                    <div className="flex items-center gap-1.5 truncate">
-                                      <span>{badge.icon}</span>
-                                      <span className="truncate">{fname}</span>
-                                      {isDirty && <span className="text-amber-500 font-bold">●</span>}
-                                    </div>
-                                    <button
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handleDeleteFile(fullPath);
-                                      }}
-                                      className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 px-1 text-[11px]"
-                                      title="Delete"
-                                    >
-                                      🗑️
-                                    </button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
+                                    ✎
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeleteFile(fullPath);
+                                    }}
+                                    title="Delete"
+                                    className="text-[10px] hover:text-rose-600 cursor-pointer"
+                                  >
+                                    ✕
+                                  </button>
+                                </span>
+                              </div>
+                            );
+                          })}
                         </div>
-                      );
-                    })}
+                      )}
+                    </div>
+                  );
+                })}
 
-                    {/* Root Files */}
-                    {fileHierarchy.rootFiles.map((rf) => {
-                      const isActive = activeTabFile === rf;
-                      const isDirty = dirtyFiles[rf];
-                      const badge = getFileLanguageBadge(rf);
-                      return (
-                        <div
-                          key={rf}
-                          onClick={() => handleOpenFile(rf)}
-                          className={`group px-2 py-1 rounded flex items-center justify-between cursor-pointer transition text-xs ${
-                            isActive
-                              ? "bg-white text-[#16865A] font-bold border border-[#B9E4C9] shadow-2xs"
-                              : "text-[#334155] hover:bg-slate-200/50"
-                          }`}
+                {fileHierarchy.rootFiles.map((rf) => {
+                  const active = activeTabFile === rf;
+                  return (
+                    <div
+                      key={rf}
+                      onClick={() => handleOpenFile(rf)}
+                      className={`group px-2 py-1 rounded flex items-center justify-between cursor-pointer ${
+                        active
+                          ? "bg-emerald-50 dark:bg-emerald-950/60 text-[#16865A] dark:text-emerald-300 font-bold"
+                          : "hover:bg-slate-100 dark:hover:bg-white/5"
+                      }`}
+                    >
+                      <span className="truncate">
+                        {getFileLanguageBadge(rf).icon} {rf}
+                        {dirtyFiles[rf] ? " ●" : ""}
+                      </span>
+                      <span className="hidden group-hover:flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setRenameTarget(rf);
+                            setRenameValue(rf);
+                          }}
+                          title="Rename"
+                          className="text-[10px] hover:text-emerald-600 cursor-pointer"
                         >
-                          <div className="flex items-center gap-1.5 truncate">
-                            <span>{badge.icon}</span>
-                            <span className="truncate">{rf}</span>
-                            {isDirty && <span className="text-amber-500 font-bold">●</span>}
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteFile(rf);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-600 px-1 text-[11px]"
-                            title="Delete"
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteFile(rf);
+                          }}
+                          title="Delete"
+                          className="text-[10px] hover:text-rose-600 cursor-pointer"
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
-            {/* Content for Search */}
             {activeActivity === "search" && (
-              <div className="p-3 space-y-3 flex-1 overflow-y-auto">
+              <div className="p-3 space-y-2 flex-1 overflow-y-auto text-xs">
                 <input
                   type="text"
-                  placeholder="Search in files..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full bg-white border border-[#CBD5E1] rounded-md px-2.5 py-1.5 text-xs text-[#102B24] focus:outline-[#16865A]"
+                  placeholder="Search files & code..."
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-900"
                 />
-                <div className="text-[11px] text-[#64748B]">
-                  {searchQuery.trim() ? (
-                    <div className="space-y-1">
-                      {Object.entries(activeProject?.files || {})
-                        .filter(([fname, data]) =>
-                          fname.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          data.content.toLowerCase().includes(searchQuery.toLowerCase())
-                        )
-                        .map(([fname]) => (
-                          <div
-                            key={fname}
-                            onClick={() => handleOpenFile(fname)}
-                            className="p-1.5 rounded hover:bg-white cursor-pointer text-[#16865A] font-mono text-xs border border-transparent hover:border-[#CBD5E1]"
-                          >
-                            📄 {fname}
-                          </div>
-                        ))}
-                    </div>
-                  ) : (
-                    <p className="text-slate-400">Type a keyword to search filenames and contents.</p>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Content for Git / Source Control */}
-            {activeActivity === "git" && (
-              <div className="p-3 space-y-3 flex-1 overflow-y-auto">
-                <div className="flex items-center justify-between text-xs font-bold text-[#102B24]">
-                  <span>Branch: main*</span>
-                  <span className="text-[11px] text-[#16865A] font-mono">b49a1f2</span>
-                </div>
-                <div className="text-xs text-[#64748B]">
-                  <p className="font-semibold text-[#102B24] mb-1">Changed Files:</p>
-                  {Object.keys(dirtyFiles).filter((f) => dirtyFiles[f]).length === 0 ? (
-                    <p className="text-slate-400 text-[11px]">Working tree clean. All files saved.</p>
-                  ) : (
-                    Object.keys(dirtyFiles)
-                      .filter((f) => dirtyFiles[f])
-                      .map((f) => (
-                        <div key={f} className="flex items-center gap-1.5 text-amber-700 font-mono text-[11px]">
-                          <span>●</span>
-                          <span>{f} (modified)</span>
-                        </div>
-                      ))
-                  )}
-                </div>
-                <button
-                  onClick={handleCaptureSnapshot}
-                  className="w-full py-1.5 rounded-md bg-white border border-[#CBD5E1] hover:bg-[#F1F5F9] text-xs font-semibold text-[#102B24] transition cursor-pointer shadow-xs"
-                >
-                  📸 Create Checkpoint Snapshot
-                </button>
-              </div>
-            )}
-
-            {/* Content for Run & Debug */}
-            {activeActivity === "debug" && (
-              <div className="p-3 space-y-3 flex-1 overflow-y-auto">
-                <button
-                  onClick={handleRunProject}
-                  className="w-full py-2 rounded-md bg-[#16865A] hover:bg-[#0B7650] text-white text-xs font-bold transition cursor-pointer shadow-xs"
-                >
-                  ▶ Start Debugging &amp; Run
-                </button>
-                <button
-                  onClick={handleRunTests}
-                  className="w-full py-2 rounded-md bg-white border border-[#CBD5E1] hover:bg-[#F1F5F9] text-xs font-bold text-[#102B24] transition cursor-pointer shadow-xs"
-                >
-                  🧪 Execute Test Suite
-                </button>
-                <div className="text-[11px] text-[#64748B] space-y-1">
-                  <p className="font-bold text-[#102B24]">Environment:</p>
-                  <p>• Compiler: Clang 16.0 (LLVM)</p>
-                  <p>• Memory Profiler: ASan / Valgrind</p>
-                  <p>• Architecture: x86_64 / arm64</p>
-                </div>
-              </div>
-            )}
-
-            {/* Content for AI Assistant */}
-            {activeActivity === "ai" && (
-              <div className="p-3 space-y-3 flex-1 overflow-y-auto">
-                <div>
-                  <label className="block text-[11px] font-bold text-[#102B24] mb-1">
-                    AI Engine Model
-                  </label>
-                  <select
-                    value={selectedModel}
-                    onChange={(e) => setSelectedModel(e.target.value)}
-                    className="w-full bg-white border border-[#CBD5E1] rounded-md px-2 py-1.5 text-xs text-[#102B24]"
-                  >
-                    {AI_MODELS.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.icon} {m.name} ({m.badge})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold text-[#102B24] mb-1">
-                    Generate New System Architecture
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={agentPrompt}
-                    onChange={(e) => setAgentPrompt(e.target.value)}
-                    placeholder="e.g. Distributed raft consensus node in C..."
-                    className="w-full bg-white border border-[#CBD5E1] rounded-md p-2 text-xs text-[#102B24] focus:outline-[#16865A]"
-                  />
-                  <button
-                    onClick={() => handleGenerateProject()}
-                    disabled={isGenerating}
-                    className="mt-2 w-full py-1.5 rounded-md bg-[#16865A] hover:bg-[#0B7650] text-white text-xs font-bold transition cursor-pointer shadow-xs disabled:opacity-50"
-                  >
-                    {isGenerating ? "Architecting..." : "⚡ Build Multi-File Project"}
-                  </button>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-bold text-[#102B24] mb-1">Curated Blueprints:</p>
-                  <div className="space-y-1">
-                    {AGENTKIT_BLUEPRINTS.slice(0, 4).map((bp, i) => (
-                      <button
-                        key={i}
-                        onClick={() => handleGenerateProject(bp.description, bp.language)}
-                        className="w-full text-left p-2 rounded bg-white hover:bg-emerald-50 border border-[#CBD5E1] hover:border-[#16865A] text-xs text-[#102B24] transition cursor-pointer"
+                {searchQuery.trim() &&
+                  Object.entries(activeProject?.files || {})
+                    .filter(
+                      ([fn, d]) =>
+                        fn.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                        d.content.toLowerCase().includes(searchQuery.toLowerCase())
+                    )
+                    .map(([fn]) => (
+                      <div
+                        key={fn}
+                        onClick={() => handleOpenFile(fn)}
+                        className="p-1.5 rounded hover:bg-emerald-50 dark:hover:bg-white/5 cursor-pointer font-mono text-[11px]"
                       >
-                        <div className="font-bold flex items-center justify-between">
-                          <span>{bp.title}</span>
-                          <span className="text-[10px] uppercase font-mono text-[#16865A]">{bp.language}</span>
-                        </div>
-                      </button>
+                        📄 {fn}
+                      </div>
                     ))}
-                  </div>
-                </div>
               </div>
             )}
 
-            {/* Content for Settings */}
-            {activeActivity === "settings" && (
-              <div className="p-3 space-y-3 flex-1 overflow-y-auto text-xs text-[#102B24]">
-                <p className="font-bold text-[#102B24]">Editor Configuration</p>
-                <div className="space-y-2 text-[#557267]">
-                  <p>• Font: JetBrains Mono / Fira Code</p>
-                  <p>• Font Size: 13px (Line Height 1.6)</p>
-                  <p>• Tab Size: 2 Spaces</p>
-                  <p>• Format on Save: Enabled</p>
-                  <p>• Theme: VS Code Light (CampusGrow Emerald)</p>
-                </div>
+            {activeActivity === "projects" && (
+              <div className="p-3 space-y-2 flex-1 overflow-y-auto text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAgentMode("create");
+                    setShowAgentPanel(true);
+                  }}
+                  className="w-full py-2 rounded-lg bg-[#16865A] text-white font-bold cursor-pointer"
+                >
+                  ＋ New AI Project
+                </button>
+                {savedProjects.length === 0 ? (
+                  <p className="text-[11px] text-slate-400 pt-2">
+                    Generated projects save here automatically for your account.
+                  </p>
+                ) : (
+                  savedProjects.map((p) => (
+                    <div
+                      key={p.id}
+                      className={`p-2.5 rounded-xl border transition cursor-pointer ${
+                        persistedProjectId === p.id
+                          ? "border-[#16865A] bg-emerald-50/50 dark:bg-emerald-950/30"
+                          : "border-slate-200 dark:border-white/10 hover:border-[#16865A]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSavedProject(p)}
+                          className="text-left font-bold truncate flex-1 cursor-pointer"
+                        >
+                          {p.title}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteConfirmProject(p)}
+                          className="text-slate-400 hover:text-rose-500 text-[11px] cursor-pointer"
+                          title="Delete project"
+                        >
+                          🗑️
+                        </button>
+                      </div>
+                      <p className="text-[10px] text-slate-500 mt-0.5">
+                        {p.primary_language.toUpperCase()} • {p.credits_spent} cr • {p.status}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {activeActivity === "git" && (
+              <div className="p-3 space-y-3 flex-1 overflow-y-auto text-xs">
+                <button
+                  type="button"
+                  onClick={handleCaptureSnapshot}
+                  className="w-full py-2 rounded-lg border border-slate-200 dark:border-white/15 font-bold hover:border-[#16865A] cursor-pointer"
+                >
+                  📸 Capture Snapshot
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSnapshotModal(true)}
+                  className="w-full py-2 rounded-lg bg-slate-100 dark:bg-slate-900 font-bold cursor-pointer"
+                >
+                  ↺ History ({snapshots.length})
+                </button>
               </div>
             )}
           </aside>
         )}
 
-        {/* ── 2C. CENTER CODE EDITOR GROUP ────────────────────────────── */}
-        <div className="flex-1 flex flex-col min-w-0 bg-white">
-          {/* Editor Tab Bar */}
-          <div className="h-9 bg-[#F1F5F9] border-b border-[#CBD5E1] flex items-center justify-between px-1 overflow-x-auto shrink-0">
-            {/* Tabs */}
-            <div className="flex items-center gap-0.5 h-full">
-              {openTabs.map((tab) => {
-                const isActive = activeTabFile === tab;
-                const isDirty = dirtyFiles[tab];
-                const badge = getFileLanguageBadge(tab);
-
-                return (
-                  <div
-                    key={tab}
-                    onClick={() => setActiveTabFile(tab)}
-                    className={`h-full px-3 flex items-center gap-2 text-xs border-r border-[#CBD5E1] cursor-pointer transition select-none ${
-                      isActive
-                        ? "bg-white font-semibold text-[#102B24] border-t-2 border-t-[#16865A] shadow-2xs"
-                        : "bg-[#F1F5F9] text-[#64748B] hover:bg-[#E2E8F0] hover:text-[#102B24]"
-                    }`}
+        {/* Center Editor + Bottom Terminal/Diagnostics/Preview */}
+        <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          {/* File Tabs */}
+          <div className="h-9 bg-slate-100 dark:bg-slate-900 border-b border-slate-200 dark:border-white/10 flex items-center overflow-x-auto shrink-0">
+            {openTabs.map((tab) => {
+              const active = activeTabFile === tab;
+              return (
+                <div
+                  key={tab}
+                  onClick={() => setActiveTabFile(tab)}
+                  className={`h-full px-3 flex items-center gap-2 border-r border-slate-200 dark:border-white/10 text-xs font-mono cursor-pointer shrink-0 ${
+                    active
+                      ? "bg-white dark:bg-slate-950 font-bold text-[#16865A] dark:text-emerald-300 border-t-2 border-t-[#16865A]"
+                      : "text-slate-500 hover:bg-white/60 dark:hover:bg-white/5"
+                  }`}
+                >
+                  <span>{getFileLanguageBadge(tab).icon}</span>
+                  <span>{tab}</span>
+                  {dirtyFiles[tab] && <span className="text-amber-500">●</span>}
+                  <button
+                    type="button"
+                    onClick={(e) => handleCloseTab(tab, e)}
+                    className="text-slate-400 hover:text-rose-500 cursor-pointer"
                   >
-                    <span>{badge.icon}</span>
-                    <span className="truncate max-w-[120px] sm:max-w-xs">{tab}</span>
-                    {isDirty ? (
-                      <span className="text-amber-500 font-bold text-xs" title="Unsaved changes">●</span>
-                    ) : (
-                      <button
-                        onClick={(e) => handleCloseTab(tab, e)}
-                        className="text-slate-400 hover:text-slate-800 rounded p-0.5"
-                      >
-                        ×
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Tab Bar Right Actions */}
-            <div className="flex items-center gap-1 text-slate-500 pr-2">
-              <button
-                onClick={handleSaveFile}
-                className="px-2 py-0.5 text-xs text-[#16865A] hover:bg-white rounded transition cursor-pointer font-bold border border-transparent hover:border-[#CBD5E1]"
-                title="Save (Cmd+S)"
-              >
-                💾 Save
-              </button>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(activeFileContent);
-                  setCopiedCodeNotice("Copied to clipboard!");
-                  setTimeout(() => setCopiedCodeNotice(null), 2000);
-                }}
-                className="px-2 py-0.5 text-xs text-slate-600 hover:bg-white rounded transition cursor-pointer border border-transparent hover:border-[#CBD5E1]"
-                title="Copy code"
-              >
-                📋 {copiedCodeNotice || "Copy"}
-              </button>
-            </div>
+                    ✕
+                  </button>
+                </div>
+              );
+            })}
           </div>
 
-          {/* Breadcrumbs Trail */}
-          <div className="h-6 bg-white border-b border-[#F1F5F9] px-4 flex items-center gap-1.5 text-[11px] text-slate-400 font-mono shrink-0">
-            <span>project-hub</span>
-            <span>&gt;</span>
-            <span className="text-slate-700 font-semibold">{activeTabFile || "select file"}</span>
-            {activeFileBadge && (
-              <span className={`ml-2 px-1.5 py-0.2 rounded text-[10px] font-bold ${activeFileBadge.color}`}>
-                {activeFileBadge.label}
-              </span>
-            )}
-          </div>
-
-          {/* Editor Canvas Area (Line Numbers + Gutter + JetBrains Mono Textarea) */}
-          <div className="flex-1 flex overflow-hidden relative">
+          {/* Code Editor */}
+          <div className="flex-1 flex bg-white dark:bg-[#0B1117] overflow-hidden min-h-0">
             {activeTabFile ? (
-              <div className="flex-1 flex font-mono text-[13px] leading-[1.6] bg-white overflow-hidden">
-                {/* Line Numbers Gutter */}
-                <div className="w-12 bg-[#FAFAFA] border-r border-[#E2E8F0] text-[#94A3B8] text-right py-4 pr-3 select-none shrink-0 overflow-hidden font-mono text-xs">
-                  {Array.from({ length: Math.max(linesCount, 25) }, (_, i) => (
-                    <div key={i} className="leading-[1.6]">
+              <>
+                <div className="w-12 py-3 pr-2 bg-slate-50 dark:bg-slate-950 border-r border-slate-200 dark:border-white/5 text-right font-mono text-[11px] text-slate-400 select-none overflow-hidden">
+                  {Array.from({ length: Math.max(1, linesCount) }).map((_, i) => (
+                    <div key={i} className="leading-6">
                       {i + 1}
                     </div>
                   ))}
                 </div>
-
-                {/* Code Textarea */}
                 <textarea
                   value={activeFileContent}
                   onChange={(e) => handleCodeChange(e.target.value)}
                   onKeyUp={(e) => {
-                    const target = e.target as HTMLTextAreaElement;
-                    const val = target.value.substring(0, target.selectionStart);
-                    const line = val.split("\n").length;
-                    const col = val.split("\n").pop()?.length || 1;
-                    setCursorPosition({ line, col });
-                  }}
-                  onClick={(e) => {
-                    const target = e.target as HTMLTextAreaElement;
-                    const val = target.value.substring(0, target.selectionStart);
-                    const line = val.split("\n").length;
-                    const col = val.split("\n").pop()?.length || 1;
-                    setCursorPosition({ line, col });
+                    const el = e.currentTarget;
+                    const textUpTo = el.value.slice(0, el.selectionStart);
+                    const lines = textUpTo.split("\n");
+                    setCursorPosition({
+                      line: lines.length,
+                      col: lines[lines.length - 1].length + 1,
+                    });
                   }}
                   spellCheck={false}
-                  className="flex-1 bg-white text-[#0F172A] p-4 resize-none focus:outline-none overflow-auto font-mono text-[13px] leading-[1.6] selection:bg-[#B9E4C9] selection:text-[#0B7650]"
-                  style={{
-                    fontFamily: '"JetBrains Mono", "Fira Code", monospace',
-                  }}
+                  className="flex-1 p-3 bg-transparent font-mono text-xs leading-6 text-[#102B24] dark:text-sky-100 focus:outline-none resize-none overflow-auto"
                 />
-              </div>
+              </>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-slate-400 gap-2">
-                <span className="text-4xl">💻</span>
-                <p className="text-sm font-semibold">No file open in editor</p>
-                <p className="text-xs text-slate-500">Select a file from Explorer or click &quot;+ File&quot; to begin coding.</p>
+              <div className="flex-1 flex items-center justify-center text-xs text-slate-400">
+                Select a file from Explorer or ask the Autonomous AI Agent to build a project.
               </div>
             )}
           </div>
 
-          {/* ── 2D. RESIZABLE BOTTOM PANEL (VS Code Style) ─────────────── */}
+          {/* Bottom Panel: Terminal, Output, Problems, Live Preview */}
           {showBottomPanel && (
-            <div className="h-48 bg-[#FAFAFA] border-t border-[#CBD5E1] flex flex-col shrink-0">
-              {/* Panel Header Tabs */}
-              <div className="h-8 bg-[#F1F5F9] border-b border-[#CBD5E1] px-3 flex items-center justify-between shrink-0 text-xs">
+            <div className="h-56 border-t border-slate-200 dark:border-white/10 bg-white dark:bg-slate-950 flex flex-col shrink-0">
+              <div className="h-8 px-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between text-[11px] font-bold">
                 <div className="flex items-center gap-4">
-                  <button
-                    onClick={() => setActiveBottomTab("terminal")}
-                    className={`font-bold transition cursor-pointer ${
-                      activeBottomTab === "terminal"
-                        ? "text-[#16865A] border-b-2 border-[#16865A]"
-                        : "text-[#64748B] hover:text-[#102B24]"
-                    }`}
-                  >
-                    TERMINAL
-                  </button>
-                  <button
-                    onClick={() => setActiveBottomTab("output")}
-                    className={`font-bold transition cursor-pointer ${
-                      activeBottomTab === "output"
-                        ? "text-[#16865A] border-b-2 border-[#16865A]"
-                        : "text-[#64748B] hover:text-[#102B24]"
-                    }`}
-                  >
-                    OUTPUT
-                  </button>
-                  <button
-                    onClick={() => setActiveBottomTab("problems")}
-                    className={`font-bold transition cursor-pointer ${
-                      activeBottomTab === "problems"
-                        ? "text-[#16865A] border-b-2 border-[#16865A]"
-                        : "text-[#64748B] hover:text-[#102B24]"
-                    }`}
-                  >
-                    PROBLEMS (0)
-                  </button>
-                  <button
-                    onClick={() => setActiveBottomTab("debug")}
-                    className={`font-bold transition cursor-pointer ${
-                      activeBottomTab === "debug"
-                        ? "text-[#16865A] border-b-2 border-[#16865A]"
-                        : "text-[#64748B] hover:text-[#102B24]"
-                    }`}
-                  >
-                    DEBUG CONSOLE
-                  </button>
+                  {(["terminal", "output", "problems", "preview"] as BottomPanelTab[]).map((tab) => (
+                    <button
+                      key={tab}
+                      type="button"
+                      onClick={() => setActiveBottomTab(tab)}
+                      className={`uppercase py-1 border-b-2 cursor-pointer transition ${
+                        activeBottomTab === tab
+                          ? "border-[#16865A] text-[#16865A] dark:text-emerald-300"
+                          : "border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      }`}
+                    >
+                      {tab === "problems" && lastDiagnostics ? "PROBLEMS (1)" : tab}
+                    </button>
+                  ))}
                 </div>
-
                 <div className="flex items-center gap-2 text-slate-400">
+                  {lastDiagnostics && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAgentMode("debug");
+                        setShowAgentPanel(true);
+                        requestAgentAction("Diagnose and fix the sandbox error", "debug");
+                      }}
+                      className="px-2 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold cursor-pointer"
+                    >
+                      🩺 Auto-Fix with Agent
+                    </button>
+                  )}
                   <button
-                    onClick={() => setTerminalHistory([])}
-                    className="hover:text-slate-800 text-[11px] px-1"
-                    title="Clear Terminal"
-                  >
-                    Clear
-                  </button>
-                  <button
+                    type="button"
                     onClick={() => setShowBottomPanel(false)}
-                    className="hover:text-slate-800 text-xs px-1"
-                    title="Close Panel"
+                    className="hover:text-slate-800 cursor-pointer"
                   >
                     ✕
                   </button>
                 </div>
               </div>
 
-              {/* Panel Body: Interactive Light Terminal */}
               {activeBottomTab === "terminal" && (
-                <div className="flex-1 bg-[#F8FAFC] p-3 overflow-y-auto font-mono text-xs text-[#102B24]">
-                  {terminalHistory.map((item, i) => (
-                    <div key={i} className="mb-1 leading-relaxed">
+                <div className="flex-1 p-3 overflow-y-auto font-mono text-xs bg-slate-50 dark:bg-[#080D12]">
+                  {terminalHistory.map((item, idx) => (
+                    <div key={idx} className="mb-1">
                       {item.type === "input" && (
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[#16865A] font-bold">student@campusgrow:~/project-hub $</span>
-                          <span className="text-[#102B24] font-semibold">{item.text}</span>
+                        <div>
+                          <span className="text-[#16865A] font-bold">$ </span>
+                          <span className="font-bold">{item.text}</span>
                         </div>
                       )}
                       {item.type === "output" && (
-                        <pre className="text-[#102B24] whitespace-pre-wrap">{item.text}</pre>
+                        <pre className="whitespace-pre-wrap">{item.text}</pre>
                       )}
                       {item.type === "system" && (
-                        <p className="text-slate-500 font-semibold">{item.text}</p>
+                        <p className="text-slate-500">{item.text}</p>
                       )}
                       {item.type === "error" && (
-                        <pre className="text-rose-600 font-semibold whitespace-pre-wrap">{item.text}</pre>
+                        <pre className="whitespace-pre-wrap text-rose-500 font-semibold">{item.text}</pre>
                       )}
                     </div>
                   ))}
-
-                  {/* Terminal CLI Input Line */}
                   <form onSubmit={handleTerminalSubmit} className="flex items-center gap-1.5 mt-1">
-                    <span className="text-[#16865A] font-bold">student@campusgrow:~/project-hub $</span>
+                    <span className="text-[#16865A] font-bold">$</span>
                     <input
                       type="text"
                       value={terminalInput}
                       onChange={(e) => setTerminalInput(e.target.value)}
-                      placeholder="Type 'run', 'test', 'ls', or 'help'..."
-                      className="flex-1 bg-transparent border-none text-[#102B24] focus:outline-none font-mono text-xs placeholder:text-slate-400"
+                      placeholder="Type 'run', 'test', 'ls', or 'clear'..."
+                      className="flex-1 bg-transparent focus:outline-none"
                     />
                   </form>
                   <div ref={terminalBottomRef} />
                 </div>
               )}
 
-              {/* Panel Body: Output / Build Log */}
               {activeBottomTab === "output" && (
-                <div className="flex-1 bg-[#F8FAFC] p-3 overflow-y-auto font-mono text-xs text-[#102B24]">
-                  <p className="text-slate-500 mb-2">[CampusGrow Build Output Channel: Clang/GCC Engine]</p>
-                  {validationResult ? (
-                    <pre className="whitespace-pre-wrap text-emerald-800 font-medium">
-                      {validationResult.testOutput}
-                    </pre>
+                <div className="flex-1 p-3 overflow-y-auto font-mono text-xs bg-slate-50 dark:bg-[#080D12]">
+                  <pre className="whitespace-pre-wrap">
+                    {validationResult?.testOutput || "Click 'Run Sandbox' to compile & execute workspace."}
+                  </pre>
+                </div>
+              )}
+
+              {activeBottomTab === "problems" && (
+                <div className="flex-1 p-3 overflow-y-auto text-xs bg-slate-50 dark:bg-[#080D12]">
+                  {lastDiagnostics ? (
+                    <pre className="text-rose-600 font-mono whitespace-pre-wrap">{lastDiagnostics}</pre>
                   ) : (
-                    <p className="text-slate-400">Click &quot;Tests&quot; or &quot;Run&quot; to generate output logs.</p>
+                    <p className="text-emerald-700 dark:text-emerald-400 font-bold">
+                      ✓ No compiler or runtime diagnostics reported.
+                    </p>
                   )}
                 </div>
               )}
 
-              {/* Panel Body: Problems */}
-              {activeBottomTab === "problems" && (
-                <div className="flex-1 bg-[#F8FAFC] p-3 overflow-y-auto text-xs text-slate-600 font-sans">
-                  <div className="flex items-center gap-2 text-emerald-700 font-bold mb-2">
-                    <span>✓</span>
-                    <span>No errors or syntax diagnostics detected in workspace.</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500">
-                    Clang AST parser verified type consistency and header inclusion guard safety.
-                  </p>
-                </div>
-              )}
-
-              {/* Panel Body: Debug Console */}
-              {activeBottomTab === "debug" && (
-                <div className="flex-1 bg-[#F8FAFC] p-3 overflow-y-auto font-mono text-xs text-[#102B24]">
-                  <p className="text-slate-500 mb-2">[LLDB Debugger Initialized]</p>
-                  <p className="text-slate-600">Breakpoint 1: main.c:14 (pending)</p>
-                  <p className="text-slate-400 mt-2">Ready for execution stepping (F5 to begin).</p>
+              {activeBottomTab === "preview" && (
+                <div className="flex-1 overflow-auto bg-white dark:bg-slate-900 p-3">
+                  {previewHtml ? (
+                    <iframe
+                      title="Live Sandbox Preview"
+                      sandbox="allow-scripts"
+                      srcDoc={previewHtml}
+                      className="w-full h-full border border-slate-200 rounded-xl bg-white"
+                    />
+                  ) : activeFileObj && activeTabFile.endsWith(".md") ? (
+                    <div className="prose prose-sm dark:prose-invert max-w-none">
+                      <ReactMarkdown>{activeFileContent}</ReactMarkdown>
+                    </div>
+                  ) : (
+                    <div className="text-xs text-slate-500 space-y-2">
+                      <p className="font-bold text-[#102B24] dark:text-white">
+                        Live Workspace Preview ({activeProject?.title})
+                      </p>
+                      <p>
+                        Open an `.html` or `.md` file (or generate a full-stack web app) to view interactive rendered preview, or inspect live stdout in Terminal.
+                      </p>
+                      {activeProject?.files["README.md"] && (
+                        <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 prose prose-xs dark:prose-invert max-w-none">
+                          <ReactMarkdown>{activeProject.files["README.md"].content}</ReactMarkdown>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
           )}
-        </div>
+        </main>
+
+        {/* Right Autonomous IDE Agent Panel */}
+        {showAgentPanel && (
+          <aside className="w-80 lg:w-96 border-l border-slate-200 dark:border-white/10 bg-white dark:bg-slate-950 flex flex-col shrink-0">
+            <div className="p-3 border-b border-slate-200 dark:border-white/10 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wider text-[#16865A] dark:text-emerald-400">
+                  🤖 Autonomous IDE Agent
+                </span>
+                <select
+                  value={selectedModel}
+                  onChange={(e) => setSelectedModel(e.target.value)}
+                  className="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 max-w-[175px]"
+                >
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl text-[11px] font-bold">
+                {(["create", "edit", "debug"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setAgentMode(m)}
+                    className={`py-1 rounded-lg uppercase cursor-pointer transition ${
+                      agentMode === m
+                        ? "bg-[#16865A] text-white"
+                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-3 text-xs">
+              {agentHistory.length === 0 ? (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 space-y-1.5">
+                    <p className="font-bold text-[#0B7650] dark:text-emerald-300">
+                      Single-Prompt Project Development &amp; Follow-Up Edits
+                    </p>
+                    <p className="text-[11px] text-[#557267] dark:text-slate-400 leading-relaxed">
+                      Switch between <strong>CREATE</strong> (build a complete project from one prompt), <strong>EDIT</strong> (modify existing workspace files cleanly), and <strong>DEBUG</strong> (diagnose errors &amp; patch).
+                    </p>
+                  </div>
+
+                  <p className="text-[10px] font-black uppercase text-slate-400">
+                    Try a Quick Prompt:
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      requestAgentAction(
+                        "Build a modern expense management application with user authentication, transaction tracking, analytics dashboard, category management, responsive design and PostgreSQL database.",
+                        "create",
+                        "javascript"
+                      )
+                    }
+                    className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-[#16865A] text-left text-[11px] font-semibold cursor-pointer"
+                  >
+                    💰 Full-Stack Expense Manager (Auth + Postgres + Analytics)
+                  </button>
+
+                  {AGENTKIT_BLUEPRINTS.slice(0, 3).map((bp, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() =>
+                        requestAgentAction(
+                          `Build ${bp.title}: ${bp.description}`,
+                          "create",
+                          bp.language
+                        )
+                      }
+                      className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-white/10 hover:border-[#16865A] text-left text-[11px] font-semibold cursor-pointer"
+                    >
+                      {bp.title} ({bp.language.toUpperCase()})
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                agentHistory.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-3 rounded-2xl space-y-2 ${
+                      item.role === "user"
+                        ? "bg-[#16865A] text-white ml-6"
+                        : "bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 mr-2"
+                    }`}
+                  >
+                    <p className="leading-relaxed whitespace-pre-wrap">{item.text}</p>
+                    {item.steps && item.steps.length > 0 && (
+                      <div className="space-y-1 pt-1 border-t border-slate-200 dark:border-white/10 text-[11px]">
+                        {item.steps.map((st, idx) => (
+                          <div key={idx} className="flex items-start gap-1.5">
+                            <span>{st.status === "completed" ? "✓" : "⚠️"}</span>
+                            <div>
+                              <span className="font-bold">{st.stage}: </span>
+                              <span className="opacity-85">{st.detail}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {item.changedFiles && item.changedFiles.length > 0 && (
+                      <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-300">
+                        Changed: {item.changedFiles.join(", ")}
+                      </div>
+                    )}
+                    {typeof item.creditsCharged === "number" && (
+                      <div className="text-[10px] opacity-70">
+                        Credits used: {item.creditsCharged}
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+              {isGenerating && (
+                <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-xs font-bold text-[#0B7650] dark:text-emerald-300 flex items-center gap-2">
+                  <span className="h-3 w-3 rounded-full border-2 border-[#16865A] border-t-transparent animate-spin" />
+                  <span>Agent executing autonomous loop...</span>
+                </div>
+              )}
+              <div ref={agentBottomRef} />
+            </div>
+
+            <div className="p-3 border-t border-slate-200 dark:border-white/10 space-y-2">
+              <textarea
+                rows={3}
+                value={agentPrompt}
+                onChange={(e) => setAgentPrompt(e.target.value)}
+                placeholder={
+                  agentMode === "create"
+                    ? "Describe the app/system you want the IDE Agent to build..."
+                    : agentMode === "edit"
+                    ? "Describe a feature to add or change in the current project..."
+                    : "Describe the error to diagnose & fix..."
+                }
+                className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-900 text-xs focus:outline-[#16865A] resize-none"
+              />
+              <button
+                type="button"
+                disabled={isGenerating || !agentPrompt.trim()}
+                onClick={() => requestAgentAction(agentPrompt)}
+                className="w-full py-2.5 rounded-xl bg-[#16865A] hover:bg-[#0B7650] disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer transition"
+              >
+                {agentMode === "create"
+                  ? "Estimate & Build Project →"
+                  : agentMode === "edit"
+                  ? "Apply Targeted Edit →"
+                  : "Diagnose & Repair →"}
+              </button>
+            </div>
+          </aside>
+        )}
       </div>
 
-      {/* ── 3. VS CODE STATUS BAR (24px, Authentic Emerald Theme) ───────── */}
-      <footer className="h-6 bg-[#16865A] text-white px-3 flex items-center justify-between shrink-0 text-[11px] font-sans z-20">
-        {/* Left: Branch & Errors */}
+      {/* Status Footer */}
+      <footer className="h-6 bg-[#16865A] text-white px-3 flex items-center justify-between shrink-0 text-[10px] font-mono">
         <div className="flex items-center gap-3">
-          <span className="flex items-center gap-1 font-semibold">
-            <span>🌿</span>
-            <span>main*</span>
-          </span>
-          <span className="flex items-center gap-1">
-            <span>⊗ 0</span>
-            <span>▲ 0</span>
-          </span>
-          <span className="hidden sm:inline text-white/80">CampusGrow Studio v2.4</span>
-        </div>
-
-        {/* Right: Line/Col, Encoding, Language */}
-        <div className="flex items-center gap-3 font-mono text-[10px]">
+          <span>🌿 {persistedProjectId ? "Cloud Synced" : "Workspace Ready"}</span>
           <span>
             Ln {cursorPosition.line}, Col {cursorPosition.col}
           </span>
-          <span className="hidden md:inline">Spaces: 2</span>
-          <span>UTF-8</span>
-          <span className="hidden md:inline">LF</span>
-          <span className="font-semibold bg-[#0B7650] px-1.5 py-0.5 rounded">
-            {activeFileBadge.label}
-          </span>
         </div>
+        <span>{activeFileBadge.label}</span>
       </footer>
 
-      {/* ── MODALS (New File & Snapshots) ────────────────────────────── */}
+      {/* Cost Estimation & Balance Confirmation Modal */}
+      {pendingEstimate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-black text-[#102B24] dark:text-white">
+              ⚡ Project Generation Credit Estimate
+            </h3>
+            <p className="text-xs text-[#557267] dark:text-slate-300 leading-relaxed">
+              {pendingEstimate.explanation}
+            </p>
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span>Estimated Credits:</span>
+                <strong className="font-mono">{pendingEstimate.estimatedCredits} credits</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Expected Range:</span>
+                <span className="font-mono">
+                  {pendingEstimate.minCredits}–{pendingEstimate.maxCredits} cr
+                </span>
+              </div>
+              <div className="flex justify-between border-t border-slate-200 dark:border-white/10 pt-2">
+                <span>Your Available Balance:</span>
+                <strong
+                  className={`font-mono ${
+                    pendingEstimate.canAfford ? "text-emerald-600" : "text-rose-600"
+                  }`}
+                >
+                  {pendingEstimate.balance} credits
+                </strong>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingEstimate(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-white/15 cursor-pointer"
+              >
+                Cancel
+              </button>
+              {pendingEstimate.canAfford ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    executeAgentAction(
+                      pendingEstimate.prompt,
+                      pendingEstimate.mode,
+                      pendingEstimate.language
+                    )
+                  }
+                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-[#16865A] text-white cursor-pointer"
+                >
+                  Confirm &amp; Build →
+                </button>
+              ) : (
+                <Link
+                  href="/subscription"
+                  className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 text-slate-950"
+                >
+                  Upgrade Credits →
+                </Link>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* New File Modal */}
       {newFileModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white border border-[#CBD5E1] rounded-2xl max-w-sm w-full p-5 shadow-xl text-[#102B24]">
-            <h3 className="text-sm font-bold text-[#102B24] mb-3 flex items-center gap-2">
-              <span>📄</span>
-              <span>Create New File</span>
-            </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold">Create New File</h3>
             <input
               type="text"
               autoFocus
-              placeholder="e.g. src/utils.c, include/queue.h"
               value={newFileNameInput}
               onChange={(e) => setNewFileNameInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleCreateNewFile();
-                if (e.key === "Escape") setNewFileModalOpen(false);
-              }}
-              className="w-full bg-[#F8FAFC] border border-[#CBD5E1] rounded-xl px-3 py-2 text-xs font-mono text-[#102B24] focus:outline-[#16865A] mb-3"
+              placeholder="e.g. src/routes.js or db/schema.sql"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-800 text-xs font-mono"
             />
-            <div className="flex items-center justify-end gap-2">
-              <button
-                onClick={() => setNewFileModalOpen(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-500 hover:text-slate-800"
-              >
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setNewFileModalOpen(false)} className="text-xs px-3 py-1.5">
                 Cancel
               </button>
               <button
                 onClick={handleCreateNewFile}
-                className="px-3.5 py-1.5 rounded-lg bg-[#16865A] hover:bg-[#0B7650] text-white text-xs font-bold shadow-xs transition"
+                className="text-xs px-3.5 py-1.5 rounded-lg bg-[#16865A] text-white font-bold"
               >
                 Create
               </button>
@@ -1382,38 +1535,103 @@ function VSCodeProjectHubIDE() {
         </div>
       )}
 
-      {/* Snapshot Rollback Modal */}
-      {showSnapshotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-          <div className="bg-white border border-[#CBD5E1] rounded-2xl max-w-md w-full p-5 shadow-xl text-[#102B24]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] mb-3">
-              <h3 className="text-sm font-bold text-[#102B24] flex items-center gap-2">
-                <span>📸</span>
-                <span>Project Snapshots ({snapshots.length})</span>
-              </h3>
+      {/* Rename File Modal */}
+      {renameTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold">Rename File</h3>
+            <input
+              type="text"
+              autoFocus
+              value={renameValue}
+              onChange={(e) => setRenameValue(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-800 text-xs font-mono"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setRenameTarget(null)} className="text-xs px-3 py-1.5">
+                Cancel
+              </button>
               <button
-                onClick={() => setShowSnapshotModal(false)}
-                className="text-slate-400 hover:text-slate-800 text-xs"
+                onClick={handleRenameFile}
+                className="text-xs px-3.5 py-1.5 rounded-lg bg-[#16865A] text-white font-bold"
               >
-                ✕
+                Rename
               </button>
             </div>
+          </div>
+        </div>
+      )}
 
+      {/* Rename Project Modal */}
+      {renameProjectOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-xl">
+            <h3 className="text-sm font-bold">Rename Project</h3>
+            <input
+              type="text"
+              autoFocus
+              value={renameProjectInput}
+              onChange={(e) => setRenameProjectInput(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50 dark:bg-slate-800 text-xs"
+            />
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setRenameProjectOpen(false)} className="text-xs px-3 py-1.5">
+                Cancel
+              </button>
+              <button
+                onClick={handleRenameProject}
+                className="text-xs px-3.5 py-1.5 rounded-lg bg-[#16865A] text-white font-bold"
+              >
+                Save Name
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Delete Project Modal */}
+      {deleteConfirmProject && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+            <h3 className="text-sm font-bold text-rose-600">Delete Project?</h3>
+            <p className="text-xs text-slate-500">
+              Are you sure you want to permanently delete <strong>{deleteConfirmProject.title}</strong> and its files?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setDeleteConfirmProject(null)} className="text-xs px-3 py-1.5">
+                Cancel
+              </button>
+              <button
+                onClick={() => handleDeleteSavedProject(deleteConfirmProject)}
+                className="text-xs px-3.5 py-1.5 rounded-lg bg-rose-600 text-white font-bold"
+              >
+                Delete Permanently
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Snapshot Rollback Modal */}
+      {showSnapshotModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold">Project Snapshots ({snapshots.length})</h3>
+              <button onClick={() => setShowSnapshotModal(false)} className="text-xs">✕</button>
+            </div>
             <div className="space-y-2 max-h-60 overflow-y-auto">
               {snapshots.map((snap) => (
-                <div
-                  key={snap.id}
-                  className="p-2.5 rounded-xl border border-[#CBD5E1] hover:border-[#16865A] bg-[#F8FAFC] flex items-center justify-between text-xs"
-                >
+                <div key={snap.id} className="p-2.5 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-between text-xs">
                   <div>
-                    <p className="font-bold text-[#102B24]">{snap.name}</p>
-                    <p className="text-[11px] text-slate-500">Captured at {snap.timestamp}</p>
+                    <p className="font-bold">{snap.name}</p>
+                    <p className="text-[10px] text-slate-500">{snap.timestamp}</p>
                   </div>
                   <button
                     onClick={() => handleRollback(snap)}
-                    className="px-2.5 py-1 rounded bg-[#16865A] hover:bg-[#0B7650] text-white text-xs font-bold transition shadow-xs"
+                    className="px-2.5 py-1 rounded bg-[#16865A] text-white font-bold"
                   >
-                    Rollback ↺
+                    Rollback
                   </button>
                 </div>
               ))}

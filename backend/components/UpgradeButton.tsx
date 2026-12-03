@@ -1,6 +1,6 @@
 "use client";
 // components/UpgradeButton.tsx
-// Navigates user to pricing & subscription plans
+// Navigates authenticated students to the Subscription & Credits dashboard
 import Link from "next/link";
 
 interface UpgradeButtonProps {
@@ -14,10 +14,10 @@ export default function UpgradeButton({
 }: UpgradeButtonProps) {
   return (
     <Link
-      href="/#pricing"
+      href="/subscription"
       className={`${className} inline-flex items-center justify-center`}
     >
-      {children ?? "Upgrade to PRO"}
+      {children ?? "Upgrade & Credits"}
     </Link>
   );
 }

@@ -1,9 +1,9 @@
 // proxy.ts
-// Runs on every request — refreshes Supabase session and protects routes
+// Runs on every request — refreshes Supabase session and enforces visitor vs authenticated routing
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Routes that require the user to be logged in
+// Routes that require an authenticated student session
 const PROTECTED_ROUTES = [
   "/dashboard",
   "/profile",
@@ -14,15 +14,38 @@ const PROTECTED_ROUTES = [
   "/projects",
   "/assessment",
   "/onboarding",
+  "/mentor",
+  "/project-hub",
+  "/studio",
+  "/learning-hub",
+  "/lessons",
+  "/progress",
+  "/settings",
+  "/subscription",
+  "/career",
+  "/discover-role",
+  "/terminal",
+  "/cohorts",
+  "/explore",
+  "/community",
+  "/admin",
 ];
+
+function withNoCache(response: NextResponse): NextResponse {
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+  response.headers.set("Pragma", "no-cache");
+  response.headers.set("Expires", "0");
+  return response;
+}
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://whwtzpizozuuubliwwwi.supabase.co";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_Y32XDDkG2D5nYHsSkjocjQ_25RcfLSI";
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL || "https://whwtzpizozuuubliwwwi.supabase.co";
+  const supabaseAnonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "sb_publishable_Y32XDDkG2D5nYHsSkjocjQ_25RcfLSI";
 
-  // If Supabase environment variables are not configured, allow requests through safely
   if (
     !supabaseUrl ||
     !supabaseAnonKey ||
@@ -33,35 +56,48 @@ export async function proxy(request: NextRequest) {
   }
 
   try {
-    const supabase = createServerClient(
-      supabaseUrl,
-      supabaseAnonKey,
-      {
-        cookies: {
-          getAll() {
-            return request.cookies.getAll();
-          },
-          setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value }) =>
-              request.cookies.set(name, value)
-            );
-            supabaseResponse = NextResponse.next({ request });
-            cookiesToSet.forEach(({ name, value, options }) =>
-              supabaseResponse.cookies.set(name, value, options)
-            );
-          },
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return request.cookies.getAll();
         },
-      }
-    );
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+          supabaseResponse = NextResponse.next({ request });
+          cookiesToSet.forEach(({ name, value, options }) =>
+            supabaseResponse.cookies.set(name, value, options)
+          );
+        },
+      },
+    });
 
-    // Refresh the session safely
+    // Refresh session safely on every request
     const {
       data: { user },
+      error: authError,
     } = await supabase.auth.getUser();
 
     const { pathname } = request.nextUrl;
 
-    // ── Redirect unauthenticated users away from protected routes ─────────────
+    // Detect if the browser sent Supabase auth cookies that are now expired/invalid
+    const hadSessionCookie = request.cookies
+      .getAll()
+      .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token"));
+
+    // 1. Authenticated student opening `/` or `/login` -> redirect immediately to `/dashboard`
+    if (user && (pathname === "/" || pathname === "/login")) {
+      const dashboardUrl = request.nextUrl.clone();
+      dashboardUrl.pathname = "/dashboard";
+      dashboardUrl.search = "";
+      const res = NextResponse.redirect(dashboardUrl);
+      // Copy refreshed cookies if any
+      supabaseResponse.cookies.getAll().forEach((c) => {
+        res.cookies.set(c);
+      });
+      return withNoCache(res);
+    }
+
+    // 2. Unauthenticated visitor requesting a protected route -> redirect cleanly to `/login`
     const needsAuth = PROTECTED_ROUTES.some(
       (route) => pathname === route || pathname.startsWith(route + "/")
     );
@@ -70,17 +106,17 @@ export async function proxy(request: NextRequest) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
       loginUrl.searchParams.set("redirect", pathname);
-      return NextResponse.redirect(loginUrl);
+      if (hadSessionCookie || authError) {
+        loginUrl.searchParams.set("session", "expired");
+      }
+      return withNoCache(NextResponse.redirect(loginUrl));
     }
 
-    // ── Redirect logged-in users away from login page ────────────────────────
-    if (user && pathname === "/login") {
-      const dashboardUrl = request.nextUrl.clone();
-      dashboardUrl.pathname = "/dashboard";
-      return NextResponse.redirect(dashboardUrl);
+    // Prevent bfcache from exposing `/` or `/login` to authenticated users on back navigation
+    if (pathname === "/" || pathname === "/login" || needsAuth) {
+      return withNoCache(supabaseResponse);
     }
   } catch (error) {
-    // Prevent unhandled proxy/auth exceptions from returning 500 Internal Server Error
     console.error("[Proxy/Middleware Auth Warning]:", error);
     return NextResponse.next({ request });
   }
@@ -90,14 +126,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    /*
-     * Match all request paths except:
-     * - _next/static (static files)
-     * - _next/image (image optimization)
-     * - favicon.ico
-     * - public files with extensions
-     * - API routes that handle their own auth
-     */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

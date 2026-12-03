@@ -179,7 +179,7 @@ export default function LessonPage({
                     }`}
                 >
                   <span>⚡</span>
-                  <span>Quiz ({answeredCount}/5)</span>
+                  <span>Quiz ({answeredCount}/{quizList.length})</span>
                 </button>
               </div>
 
@@ -196,7 +196,7 @@ export default function LessonPage({
 
                 {completed ? (
                   <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-[#13C995]/40 px-3 py-1 text-xs font-bold text-emerald-800 dark:text-[#13C995]">
-                    ✓ Mastered
+                    ✓ Completed · Revision Ready
                   </span>
                 ) : (
                   <button
@@ -422,11 +422,11 @@ export default function LessonPage({
                 <div className="flex items-center gap-2">
                   <span className="text-2xl">⚡</span>
                   <h2 className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white tracking-tight">
-                    5-Question Knowledge Mastery Check
+                    {quizList.length}-Question Knowledge Mastery Check
                   </h2>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-1">
-                  Progressive difficulty: Question 1 starts Easy, leading up to Question 5 (Difficult Placement Challenge).
+                  Comprehensive assessment across concept clarity, code tracing, output prediction, debugging, and real-world engineering scenarios.
                 </p>
               </div>
 
@@ -439,11 +439,23 @@ export default function LessonPage({
                 <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
                   ({answeredCount} answered)
                 </span>
+                {answeredCount > 0 && (
+                  <button
+                    onClick={() => {
+                      setAnswers({});
+                      setShowResults({});
+                      setActiveQuestionIdx(0);
+                    }}
+                    className="ml-2 rounded-lg border border-slate-200 dark:border-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
               </div>
             </div>
 
             {/* Stepper Navigation Pills */}
-            <div className="grid grid-cols-5 gap-2 mb-8">
+            <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 mb-8">
               {quizList.map((q, idx) => {
                 const isCurrent = activeQuestionIdx === idx;
                 const isChecked = showResults[idx];
@@ -459,11 +471,11 @@ export default function LessonPage({
                   <button
                     key={idx}
                     onClick={() => setActiveQuestionIdx(idx)}
-                    className={`p-2 sm:p-3 rounded-2xl border text-center transition flex flex-col items-center justify-center cursor-pointer ${pillStyle}`}
+                    className={`p-2 sm:p-2.5 rounded-2xl border text-center transition flex flex-col items-center justify-center cursor-pointer ${pillStyle}`}
                   >
                     <span className="text-xs font-black">Q{idx + 1}</span>
-                    <span className="text-[10px] hidden sm:block font-bold opacity-80 uppercase tracking-tighter">
-                      {q.difficulty}
+                    <span className="text-[9px] hidden sm:block font-bold opacity-80 truncate max-w-full">
+                      {q.questionType.split(" ")[0]}
                     </span>
                   </button>
                 );
@@ -472,20 +484,11 @@ export default function LessonPage({
 
             {/* Current Question Box */}
             <div className="bg-white/80 dark:bg-slate-900/80 backdrop-blur-md rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-white/10 shadow-sm">
-              {/* Difficulty Badge */}
+              {/* Question Type Badge */}
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div className="flex items-center gap-2">
-                  <span
-                    className={`text-[11px] font-black uppercase px-3 py-1 rounded-full border ${currentQ.difficulty === "Easy"
-                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                      : currentQ.difficulty === "Medium"
-                        ? "bg-blue-50 text-blue-800 border-blue-200"
-                        : currentQ.difficulty === "Hard"
-                          ? "bg-amber-50 text-amber-800 border-amber-200"
-                          : "bg-purple-50 text-purple-900 border-purple-300 font-extrabold"
-                      }`}
-                  >
-                    {currentQ.difficultyBadge}
+                  <span className="text-[11px] font-black uppercase px-3 py-1 rounded-full border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-[#13C995] border-emerald-200 dark:border-[#13C995]/30">
+                    {currentQ.questionType}
                   </span>
 
                   <span className="text-xs font-bold text-slate-400">
@@ -506,7 +509,7 @@ export default function LessonPage({
               </div>
 
               {/* Question Title */}
-              <h3 className="text-lg sm:text-xl font-black text-gray-950 leading-relaxed mb-6">
+              <h3 className="text-lg sm:text-xl font-black text-gray-950 dark:text-white leading-relaxed mb-6 whitespace-pre-wrap">
                 {currentQ.question}
               </h3>
 
@@ -518,18 +521,18 @@ export default function LessonPage({
                   const isChecked = showResults[activeQuestionIdx];
                   const isCorrectOpt = option === currentQ.correctAnswer;
 
-                  let optBorder = "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50";
+                  let optBorder = "border-slate-200 dark:border-white/10 bg-white dark:bg-slate-950/50 hover:border-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800";
 
                   if (isChecked) {
                     if (isCorrectOpt) {
-                      optBorder = "border-emerald-500 bg-emerald-50 text-emerald-900 font-semibold";
+                      optBorder = "border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-semibold";
                     } else if (isSelected && !isCorrectOpt) {
-                      optBorder = "border-red-400 bg-red-50 text-red-900";
+                      optBorder = "border-red-400 bg-red-50 dark:bg-red-950/40 text-red-900 dark:text-red-200";
                     } else {
-                      optBorder = "border-slate-100 bg-slate-50/50 opacity-40";
+                      optBorder = "border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-slate-900/30 opacity-40";
                     }
                   } else if (isSelected) {
-                    optBorder = "border-emerald-500 bg-emerald-50/50 font-semibold";
+                    optBorder = "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/30 font-semibold";
                   }
 
                   return (
@@ -546,14 +549,14 @@ export default function LessonPage({
                             ? "border-red-500 bg-red-500 text-white"
                             : isSelected
                               ? "border-emerald-500 bg-emerald-500 text-white"
-                              : "border-slate-200 bg-slate-100 text-slate-700"
+                              : "border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300"
                           }`}
                       >
                         {label}
                       </span>
                       <span className="text-xs sm:text-sm font-medium leading-relaxed">{option}</span>
                       {isChecked && isCorrectOpt && (
-                        <span className="ml-auto text-emerald-600 font-bold text-sm">✓ Correct</span>
+                        <span className="ml-auto text-emerald-600 dark:text-[#13C995] font-bold text-sm">✓ Correct</span>
                       )}
                     </button>
                   );
@@ -573,43 +576,57 @@ export default function LessonPage({
                   <span className="text-[11px] text-slate-400">Select an option to check</span>
                 </div>
               ) : (
-                <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5 animate-in fade-in">
+                <div className="mt-6 rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-950/60 p-5 animate-in fade-in">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="text-sm">💡</span>
-                    <span className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
                       Why This Answer Is Correct:
                     </span>
                   </div>
-                  <p className="text-xs sm:text-sm leading-relaxed text-slate-700 font-medium">
+                  <p className="text-xs sm:text-sm leading-relaxed text-slate-700 dark:text-slate-300 font-medium">
                     {currentQ.explanation}
                   </p>
 
                   {/* Step to Next Question */}
-                  <div className="mt-4 pt-4 border-t border-slate-200 flex items-center justify-between">
-                    <span className="text-xs text-slate-500 font-bold">
+                  <div className="mt-4 pt-4 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500 dark:text-slate-400 font-bold">
                       {activeQuestionIdx < quizList.length - 1
-                        ? `Up Next: Question ${activeQuestionIdx + 2} (${quizList[activeQuestionIdx + 1].difficulty})`
-                        : "Quiz Completed! All 5 questions checked."}
+                        ? `Up Next: Question ${activeQuestionIdx + 2} (${quizList[activeQuestionIdx + 1].questionType})`
+                        : `Quiz Completed! All ${quizList.length} questions checked (${correctCount}/${quizList.length} correct).`}
                     </span>
 
-                    {activeQuestionIdx < quizList.length - 1 ? (
-                      <button
-                        onClick={() => setActiveQuestionIdx(activeQuestionIdx + 1)}
-                        className="rounded-xl bg-slate-900 hover:bg-black text-white px-4 py-2 text-xs font-black transition cursor-pointer"
-                      >
-                        Next Question →
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => {
-                          markComplete();
-                          router.push("/learning-hub");
-                        }}
-                        className="rounded-xl bg-[#00A86B] hover:bg-[#00925d] text-white px-5 py-2 text-xs font-black shadow-md shadow-emerald-500/20 transition cursor-pointer"
-                      >
-                        Finish &amp; Lock Lesson ✓
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {activeQuestionIdx < quizList.length - 1 ? (
+                        <button
+                          onClick={() => setActiveQuestionIdx(activeQuestionIdx + 1)}
+                          className="rounded-xl bg-slate-900 dark:bg-white hover:bg-black text-white dark:text-slate-900 px-4 py-2 text-xs font-black transition cursor-pointer"
+                        >
+                          Next Question →
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => {
+                              setAnswers({});
+                              setShowResults({});
+                              setActiveQuestionIdx(0);
+                            }}
+                            className="rounded-xl border border-slate-300 dark:border-white/20 bg-white dark:bg-slate-800 px-4 py-2 text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer"
+                          >
+                            Retry Quiz
+                          </button>
+                          <button
+                            onClick={() => {
+                              markComplete();
+                              router.push("/learning-hub");
+                            }}
+                            className="rounded-xl bg-[#00A86B] hover:bg-[#00925d] text-white px-5 py-2 text-xs font-black shadow-md shadow-emerald-500/20 transition cursor-pointer"
+                          >
+                            Complete &amp; Save Progress ✓
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
@@ -617,46 +634,52 @@ export default function LessonPage({
           </div>
         </section>
 
-        {/* ── Completion Panel ───────────────────────────────────────── */}
+        {/* ── Completion & Interconnected Actions Panel ──────────────────────────────── */}
         <section className="mx-auto max-w-5xl px-6 pt-4 pb-12">
-          <div className="rounded-3xl border border-gray-200 bg-gray-50 p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="rounded-3xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-slate-900/70 p-8 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-gray-400 mb-1">
-                {completed ? "Status" : "Lock In Progress"}
+                {completed ? "Completed · Available for Revision" : "Save Lesson Progress"}
               </p>
-              <h2 className="text-xl sm:text-2xl font-black text-gray-950">
-                {completed ? "✓ Lesson Mastered & Logged" : "Done reading & practicing? Lock in your progress."}
+              <h2 className="text-xl sm:text-2xl font-black text-gray-950 dark:text-white">
+                {completed ? "✓ Lesson Completed — Revisit Any Time to Revise" : "Done studying & practicing? Save your lesson progress."}
               </h2>
-              <p className="mt-1 text-xs sm:text-sm text-gray-500">
+              <p className="mt-1 text-xs sm:text-sm text-gray-500 dark:text-slate-400">
                 {completed
-                  ? `Lesson ${lessonNumber} logged to your curriculum progress with verified 5-question comprehension.`
-                  : "Locking progress updates your streak, engineering radar score, and unlocks the next module."}
+                  ? `Lesson ${lessonNumber} is saved in your revision memory with ${quizList.length} mastery questions open for review.`
+                  : "Saving progress updates your streak and curriculum completion while keeping all notes, terminal drills, and quizzes open."}
               </p>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               {!completed ? (
                 <button
                   onClick={markComplete}
-                  className={`rounded-2xl px-6 py-3.5 text-xs sm:text-sm font-black transition cursor-pointer active:scale-95 ${isMasteryPassed
+                  className={`rounded-2xl px-5 py-3 text-xs font-black transition cursor-pointer active:scale-95 ${isMasteryPassed
                     ? "bg-[#00A86B] hover:bg-[#00925d] text-white shadow-md shadow-emerald-500/20"
-                    : "bg-slate-200 hover:bg-slate-300 text-slate-700"
+                    : "bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200"
                     }`}
                 >
-                  {isMasteryPassed ? "Mark as Complete ✓" : "Complete Quiz (≥80%) to Unlock"}
+                  {isMasteryPassed ? "Mark as Complete ✓" : `Score ≥70% (${correctCount}/${quizList.length}) or Save Now`}
                 </button>
               ) : (
                 <button
                   onClick={() => router.push("/learning-hub")}
-                  className="rounded-2xl bg-[#00A86B] hover:bg-[#00925d] px-6 py-3.5 text-xs sm:text-sm font-black text-white shadow-md shadow-emerald-500/20 transition cursor-pointer active:scale-95"
+                  className="rounded-2xl bg-[#00A86B] hover:bg-[#00925d] px-5 py-3 text-xs font-black text-white shadow-md shadow-emerald-500/20 transition cursor-pointer active:scale-95"
                 >
                   Back to Learning Hub →
                 </button>
               )}
               <button
-                onClick={() => router.push(`/mentor?prompt=${encodeURIComponent(`Can you explain '${title}' in depth and give me 2 tricky test problems?`)}`)}
-                className="rounded-2xl border border-gray-300 bg-white px-5 py-3.5 text-xs sm:text-sm font-bold text-gray-700 hover:bg-gray-50 transition cursor-pointer"
+                onClick={() => router.push(`/mentor?topic=${encodeURIComponent(title)}&lesson=${encodeURIComponent(lessonId)}&prompt=${encodeURIComponent(`Can you explain '${title}' in depth with a trace example and 2 practice problems?`)}`)}
+                className="rounded-2xl border border-gray-300 dark:border-white/15 bg-white dark:bg-slate-800 px-4 py-3 text-xs font-bold text-gray-700 dark:text-slate-200 hover:bg-gray-50 dark:hover:bg-slate-700 transition cursor-pointer"
               >
-                Ask AI Mentor
+                🤖 Ask AI Mentor
+              </button>
+              <button
+                onClick={() => router.push(`/project-hub?prompt=${encodeURIComponent(`Build a clean practice project applying ${title} (${category})`)}`)}
+                className="rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/30 px-4 py-3 text-xs font-bold text-emerald-800 dark:text-[#13C995] hover:bg-emerald-100 transition cursor-pointer"
+              >
+                🚀 Build in Project Hub
               </button>
             </div>
           </div>

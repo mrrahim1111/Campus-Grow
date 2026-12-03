@@ -1,19 +1,21 @@
-// CampusGrow Comprehensive 5-Question Quiz Bank & Terminal Starter Code Engine
-// Guarantees at least 5 questions per lesson:
-// Q1: Easy (Foundational Concept)
-// Q2: Easy-Medium (Application)
-// Q3: Medium (Code Behavior & Logic)
-// Q4: Hard (Edge Cases & Trade-offs)
-// Q5: Difficult (Tricky Placement-Level Trap / Runtime Nuance)
+import {
+  buildTenToFifteenQuestions,
+  type QuestionFormatType,
+} from "@/lib/lessonQuestionAugmenter";
+
+// CampusGrow Comprehensive Quiz Bank & Terminal Starter Code Engine
+// Guarantees 10-15 meaningful, domain-accurate questions per lesson
+// without artificial Easy/Medium/Hard/Difficult labels.
+
+export type { QuestionFormatType };
 
 export interface LessonQuizQuestion {
   id: number;
+  questionType: QuestionFormatType;
   question: string;
   options: string[];
   correctAnswer: string;
   explanation: string;
-  difficulty: "Easy" | "Medium" | "Hard" | "Difficult";
-  difficultyBadge: string;
 }
 
 export interface LessonPracticeCode {
@@ -56,8 +58,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Foundations)",
+        questionType: "Concept Understanding",
         question: "What is an algorithm in computer programming?",
         options: [
           "A step-by-step sequence of unambiguous instructions to solve a problem",
@@ -70,8 +71,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (I/O Cycle)",
+        questionType: "Concept Understanding",
         question: "In the universal computing architecture, what are the three fundamental stages of every program execution?",
         options: [
           "Input → Process → Output",
@@ -84,8 +84,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Logic Tracing)",
+        questionType: "Code Tracing",
         question: "Suppose a program assigns X = 5, then calculates Y = X * 2, and then assigns X = X + 3. What are the final values of X and Y?",
         options: [
           "X = 8, Y = 10",
@@ -98,8 +97,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Edge Cases)",
+        questionType: "Debugging",
         question: "Why does an algorithm fail if it lacks a 'termination condition' (stopping criteria)?",
         options: [
           "It enters an infinite loop, exhausting memory and hanging the processor",
@@ -112,8 +110,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap)",
+        questionType: "Debugging",
         question: "Consider an algorithm with time complexity O(2^N) vs O(N^2). If N = 50, which statement is critically accurate in engineering production?",
         options: [
           "O(2^N) is impossibly intractable (would take billions of years), while O(N^2) finishes in a fraction of a millisecond",
@@ -146,8 +143,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Syntax Basics)",
+        questionType: "Concept Understanding",
         question: "Where does execution always begin in every valid C program?",
         options: [
           "Inside the main() function",
@@ -160,8 +156,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Preprocessor)",
+        questionType: "Concept Understanding",
         question: "What is the primary role of '#include <stdio.h>' at the top of a C file?",
         options: [
           "It imports function prototypes for standard input/output such as printf and scanf",
@@ -174,8 +169,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Compilation Pipeline)",
+        questionType: "Concept Understanding",
         question: "Which of the following is the correct 4-stage compilation pipeline of a C program?",
         options: [
           "Preprocessor → Compiler → Assembler → Linker",
@@ -188,8 +182,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Exit Codes)",
+        questionType: "Concept Understanding",
         question: "What does 'return 0;' inside main() signify to the host operating system?",
         options: [
           "Successful execution without unhandled runtime errors",
@@ -202,8 +195,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap)",
+        questionType: "Debugging",
         question: "What will happen if you compile and run this code: 'int main() { printf(\"%d\", printf(\"Hi\")); return 0; }'?",
         options: [
           "It prints 'Hi2' because printf returns the total number of characters successfully printed",
@@ -240,8 +232,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Types)",
+        questionType: "Concept Understanding",
         question: "Which C data type is used to store a single ASCII character like 'Z'?",
         options: [
           "char",
@@ -254,8 +245,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Format Specifiers)",
+        questionType: "Scenario Reasoning",
         question: "Which format specifier must be used in printf to display a float and a double respectively?",
         options: [
           "%f and %lf",
@@ -268,8 +258,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Integer Division)",
+        questionType: "Concept Understanding",
         question: "What is the evaluated result of the expression: 'float ans = 7 / 2;' in C?",
         options: [
           "3.000000 (because integer division truncates before assignment)",
@@ -282,8 +271,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Type Modifiers)",
+        questionType: "Concept Understanding",
         question: "What is the difference between 'signed int' and 'unsigned int' on a standard 32-bit architecture?",
         options: [
           "unsigned int cannot store negative numbers, doubling its positive range up to ~4.29 billion",
@@ -296,8 +284,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Integer Overflow Trap)",
+        questionType: "Debugging",
         question: "What happens when an unsigned 8-bit integer variable storing 255 has 1 added to it (i.e. 'unsigned char x = 255; x = x + 1;')?",
         options: [
           "It overflows and wraps around to 0",
@@ -334,8 +321,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Syntax)",
+        questionType: "Concept Understanding",
         question: "Why do you must pass '&variable' (the address-of operator) to scanf()?",
         options: [
           "Because scanf needs to know where in computer memory to store the user's input",
@@ -348,8 +334,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Buffer Traps)",
+        questionType: "Debugging",
         question: "Why does 'scanf(\"%s\", str)' stop reading input when a user types 'Campus Grow'?",
         options: [
           "%s stops reading at the first whitespace character (space, tab, or newline)",
@@ -362,8 +347,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (String Address)",
+        questionType: "Concept Understanding",
         question: "Why do we NOT put the '&' symbol when using scanf with a character array: 'scanf(\"%s\", name);'?",
         options: [
           "Because an array's name automatically decays into a pointer to its first element",
@@ -376,8 +360,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Format Specifiers)",
+        questionType: "Scenario Reasoning",
         question: "What does the format specifier '%-10.2f' achieve in a printf call?",
         options: [
           "Left-aligns the float within a 10-character field width with 2 decimal places",
@@ -390,8 +373,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Stdin Buffer Bug)",
+        questionType: "Debugging",
         question: "When reading an integer followed by a character using 'scanf(\"%d\", &num); scanf(\"%c\", &ch);', why is the second scanf skipped without user input?",
         options: [
           "The trailing newline '\\n' from hitting Enter remains in the stdin buffer and is consumed by %c",
@@ -430,8 +412,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Basics)",
+        questionType: "Concept Understanding",
         question: "What is the difference between the '=' operator and the '==' operator in C?",
         options: [
           "'=' is assignment (stores value), while '==' is comparison (checks equality)",
@@ -444,8 +425,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Increment/Decrement)",
+        questionType: "Concept Understanding",
         question: "If 'int x = 10; int y = ++x;', what will be the values of x and y?",
         options: [
           "x = 11, y = 11",
@@ -458,8 +438,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Short-Circuit Evaluation)",
+        questionType: "Concept Understanding",
         question: "In the expression 'if (0 && ++count)', will '++count' be executed?",
         options: [
           "No, because the logical AND (&&) short-circuits when the first operand is false (0)",
@@ -472,8 +451,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Bitwise Operators)",
+        questionType: "Concept Understanding",
         question: "What does the expression 'n & (n - 1)' compute in algorithmic problem solving?",
         options: [
           "It clears the lowest set bit (rightmost 1-bit) of n",
@@ -486,8 +464,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Undefined Behavior Trap)",
+        questionType: "Debugging",
         question: "What is the result of evaluating 'int i = 3; int ans = i++ + ++i;' in C?",
         options: [
           "Undefined Behavior according to the C standard (violates sequence points)",
@@ -528,8 +505,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Boolean Truth)",
+        questionType: "Concept Understanding",
         question: "In C, what integer value is treated as FALSE inside an if statement condition?",
         options: [
           "Only 0 (zero)",
@@ -542,8 +518,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Switch Fallthrough)",
+        questionType: "Concept Understanding",
         question: "What happens if you omit the 'break;' statement at the end of a switch case?",
         options: [
           "Execution 'falls through' and continues running the next case's statements",
@@ -556,8 +531,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Ternary Operator)",
+        questionType: "Concept Understanding",
         question: "Which expression is equivalent to: 'if (a > b) max = a; else max = b;'?",
         options: [
           "max = (a > b) ? a : b;",
@@ -570,8 +544,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Switch Constraints)",
+        questionType: "Concept Understanding",
         question: "Which of the following data types CANNOT be used in a C switch statement expression?",
         options: [
           "float or double",
@@ -584,8 +557,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap)",
+        questionType: "Debugging",
         question: "What does this code print: 'int x = 0; if (x = 5) printf(\"YES\"); else printf(\"NO\");'?",
         options: [
           "YES (because x is assigned 5, and 5 is non-zero, making the condition true)",
@@ -625,8 +597,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Do-While Basics)",
+        questionType: "Concept Understanding",
         question: "What is the key difference between a while loop and a do-while loop?",
         options: [
           "A do-while loop always executes its body at least once before checking the condition",
@@ -639,8 +610,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Break vs Continue)",
+        questionType: "Concept Understanding",
         question: "What is the effect of the 'continue' statement inside a for loop?",
         options: [
           "It skips the remainder of the current iteration and jumps directly to the update expression",
@@ -653,8 +623,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Loop Counting)",
+        questionType: "Concept Understanding",
         question: "How many times does the loop 'for (int i = 0; i < 10; i += 2)' execute its body?",
         options: [
           "5 times (for i = 0, 2, 4, 6, 8)",
@@ -667,8 +636,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Nested Loop Complexity)",
+        questionType: "Concept Understanding",
         question: "What is the time complexity of two nested loops: 'for (int i=0; i<N; i++) for (int j=0; j<i; j++)'?",
         options: [
           "O(N^2) because it executes N*(N-1)/2 total operations",
@@ -681,8 +649,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Loop Trap)",
+        questionType: "Debugging",
         question: "What will happen when running: 'unsigned int i; for (i = 5; i >= 0; i--) printf(\"%u \", i);'?",
         options: [
           "It creates an infinite loop because an unsigned integer is always >= 0 and never becomes negative",
@@ -723,8 +690,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Function Declarations)",
+        questionType: "Concept Understanding",
         question: "What does the keyword 'void' indicate when used as a function's return type?",
         options: [
           "The function does not return any value back to the caller",
@@ -737,8 +703,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Pass-by-Value)",
+        questionType: "Concept Understanding",
         question: "If you pass an integer variable into 'void modify(int x) { x = 100; }', why does the caller's variable remain unchanged?",
         options: [
           "C passes parameters by value (the function receives an isolated local copy)",
@@ -751,8 +716,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Prototypes)",
+        questionType: "Concept Understanding",
         question: "What is a 'Function Prototype' (forward declaration) in C?",
         options: [
           "A declaration that informs the compiler of a function's name, return type, and parameters before its actual implementation",
@@ -765,8 +729,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Recursion & Call Stack)",
+        questionType: "Concept Understanding",
         question: "What causes a 'Stack Overflow' error during a recursive function execution?",
         options: [
           "Missing or unreachable base case, filling the call stack frames beyond allocated stack memory limit",
@@ -779,8 +742,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap)",
+        questionType: "Debugging",
         question: "What is the output of this code with static variable: 'void count() { static int c = 0; printf(\"%d \", ++c); } int main() { count(); count(); count(); return 0; }'?",
         options: [
           "1 2 3 (static variables retain their state across multiple function invocations)",
@@ -817,8 +779,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Zero Indexing)",
+        questionType: "Concept Understanding",
         question: "In C, if an array is declared as 'int arr[5];', what are the valid index bounds?",
         options: [
           "0 to 4",
@@ -831,8 +792,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Null Terminator)",
+        questionType: "Debugging",
         question: "What special character marks the end of every valid C string in memory?",
         options: [
           "The null character '\\0' (ASCII 0)",
@@ -845,8 +805,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Sizeof vs Strlen)",
+        questionType: "Concept Understanding",
         question: "If 'char s[] = \"Hello\";', what do 'sizeof(s)' and 'strlen(s)' evaluate to respectively?",
         options: [
           "sizeof is 6, strlen is 5",
@@ -859,8 +818,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Memory Layout)",
+        questionType: "Concept Understanding",
         question: "Why does accessing 'arr[10]' on an array of size 5 not produce a compile-time error in C?",
         options: [
           "C does not perform runtime array bounds checking, leading to out-of-bounds memory access",
@@ -873,8 +831,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Pointer Arithmetic Trap)",
+        questionType: "Debugging",
         question: "Given 'int a[] = {10, 20, 30, 40}; int *p = a;', what will '*(p + 2)' and '*p + 2' evaluate to?",
         options: [
           "*(p + 2) is 30, while *p + 2 is 12",
@@ -915,8 +872,7 @@ int main() {
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Definition)",
+        questionType: "Concept Understanding",
         question: "What does a pointer variable store in C?",
         options: [
           "The memory address of another variable",
@@ -929,8 +885,7 @@ int main() {
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Dereferencing)",
+        questionType: "Concept Understanding",
         question: "If 'int val = 42; int *ptr = &val;', what does '*ptr' do?",
         options: [
           "It dereferences the pointer to read or write the value (42) stored at that address",
@@ -943,8 +898,7 @@ int main() {
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Null Pointer)",
+        questionType: "Debugging",
         question: "Why should you initialize pointers to NULL when they are not pointing to valid memory?",
         options: [
           "To avoid wild pointers pointing to random unpredictable memory addresses",
@@ -957,8 +911,7 @@ int main() {
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Dynamic Memory)",
+        questionType: "Concept Understanding",
         question: "What is the dangerous consequence of calling 'malloc()' without subsequently calling 'free()'?",
         options: [
           "Memory leak: allocated heap RAM remains occupied until the process exits",
@@ -971,8 +924,7 @@ int main() {
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap: Dangling Pointer)",
+        questionType: "Debugging",
         question: "What critical flaw exists in this function: 'int* getNum() { int x = 100; return &x; }'?",
         options: [
           "It returns the address of a local stack variable that is destroyed once the function returns (dangling pointer)",
@@ -1014,8 +966,7 @@ echo "Status: All checks passed (Exit code 0)"`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Navigation Foundation)",
+        questionType: "Concept Understanding",
         question: "Which terminal command prints the absolute path of your current working directory?",
         options: ["pwd", "ls", "cd", "whereami"],
         correctAnswer: "pwd",
@@ -1023,8 +974,7 @@ echo "Status: All checks passed (Exit code 0)"`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (File System Operations)",
+        questionType: "Concept Understanding",
         question: "What flag must you pass to 'mkdir' to automatically create nested parent directories in a single command (e.g. 'mkdir src/backend/api')?",
         options: ["-p", "-r", "-f", "-a"],
         correctAnswer: "-p",
@@ -1032,8 +982,7 @@ echo "Status: All checks passed (Exit code 0)"`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Piping & Data Streams)",
+        questionType: "Concept Understanding",
         question: "What is the primary function of the Unix pipe operator ('|') in a terminal command?",
         options: [
           "It connects the standard output (stdout) of the command on the left to the standard input (stdin) of the command on the right",
@@ -1046,8 +995,7 @@ echo "Status: All checks passed (Exit code 0)"`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Permissions & chmod)",
+        questionType: "Concept Understanding",
         question: "In Unix permissions, what does the octal command 'chmod 755 deploy.sh' grant?",
         options: [
           "Owner: Read/Write/Execute (7), Group: Read/Execute (5), Others: Read/Execute (5)",
@@ -1060,8 +1008,7 @@ echo "Status: All checks passed (Exit code 0)"`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap: I/O Redirection)",
+        questionType: "Debugging",
         question: "What is the critical behavioral difference between 'echo \"data\" > file.txt' and 'echo \"data\" >> file.txt'?",
         options: [
           "'>' truncates and overwrites existing file content; '>>' appends content to the end without deleting existing data",
@@ -1114,8 +1061,7 @@ echo "Commit verified: 100% clean status"`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Version Control Concept)",
+        questionType: "Concept Understanding",
         question: "What Git command moves modified files from your Working Directory to the Staging Area?",
         options: ["git add", "git save", "git push", "git commit"],
         correctAnswer: "git add",
@@ -1123,8 +1069,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Commit Standards)",
+        questionType: "Concept Understanding",
         question: "Why do top software engineering teams use the Conventional Commits specification (e.g. 'feat:', 'fix:', 'docs:')?",
         options: [
           "It provides a structured, machine-readable history that enables automated changelogs and semantic release tagging",
@@ -1137,8 +1082,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Branching & Merge Conflicts)",
+        questionType: "Concept Understanding",
         question: "When a Merge Conflict occurs between two branches, what does Git do to the affected files?",
         options: [
           "It halts the merge and inserts conflict markers ('<<<<<<<', '=======', '>>>>>>>') for the developer to resolve",
@@ -1151,8 +1095,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Safe Undo on Shared Branches)",
+        questionType: "Concept Understanding",
         question: "Why should an engineer use 'git revert <commit>' rather than 'git reset --hard <commit>' on a branch that has already been pushed to GitHub?",
         options: [
           "'git revert' creates a new commit that safely inverts changes without destroying history or breaking teammates' cloned repositories",
@@ -1165,8 +1108,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement / Security Trap)",
+        questionType: "Debugging",
         question: "A developer accidentally committed a '.env' file containing live production API keys to GitHub. What is the immediate mandatory protocol?",
         options: [
           "Immediately revoke/rotate the secret keys on the cloud provider, remove the file with 'git rm --cached', add to .gitignore, and purge history",
@@ -1203,8 +1145,7 @@ echo "Commit verified: 100% clean status"`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (IDE Shortcuts)",
+        questionType: "Practical Application",
         question: "Which keyboard shortcut opens the universal Command Palette in VS Code?",
         options: ["Cmd+Shift+P / Ctrl+Shift+P", "Cmd+F / Ctrl+F", "Alt+Tab", "F12"],
         correctAnswer: "Cmd+Shift+P / Ctrl+Shift+P",
@@ -1212,8 +1153,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Multi-Cursor Productivity)",
+        questionType: "Concept Understanding",
         question: "Which shortcut selects the next matching occurrence of a highlighted word for simultaneous multi-cursor editing in VS Code?",
         options: ["Cmd+D / Ctrl+D", "Cmd+C / Ctrl+C", "Alt+Shift+F", "Cmd+Z / Ctrl+Z"],
         correctAnswer: "Cmd+D / Ctrl+D",
@@ -1221,8 +1161,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Team Configuration)",
+        questionType: "Practical Application",
         question: "Why should teams commit a '.vscode/settings.json' file to their git repository?",
         options: [
           "It guarantees all teammates share identical formatting rules (tab size, formatOnSave, default formatter) automatically",
@@ -1235,8 +1174,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Debugger Configuration)",
+        questionType: "Debugging",
         question: "In VS Code's '.vscode/launch.json', what is the fundamental difference between '\"request\": \"launch\"' and '\"request\": \"attach\"'?",
         options: [
           "'\"launch\"' spawns a brand new process and starts debugging; '\"attach\"' connects the debugger to a process that is already running externally",
@@ -1249,8 +1187,7 @@ echo "Commit verified: 100% clean status"`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap: Tooling Distinction)",
+        questionType: "Debugging",
         question: "What is the critical architectural difference between ESLint and Prettier?",
         options: [
           "ESLint analyzes code for logical errors, security bugs, and bad practices; Prettier is an opinionated code formatter that enforces visual styling",
@@ -1289,8 +1226,7 @@ processFruits();`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Breakpoint Concept)",
+        questionType: "Concept Understanding",
         question: "What happens when a running program reaches a line with an active breakpoint?",
         options: [
           "Execution pauses immediately before executing that line, allowing inspection of variables in memory",
@@ -1303,8 +1239,7 @@ processFruits();`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Breakpoint Types)",
+        questionType: "Concept Understanding",
         question: "When is a Conditional Breakpoint the best debugging tool?",
         options: [
           "When inspecting a loop with thousands of iterations, and you only want to pause when a specific variable hits an edge condition",
@@ -1317,8 +1252,7 @@ processFruits();`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Stepping Controls)",
+        questionType: "Concept Understanding",
         question: "What is the difference between 'Step Over' (F10) and 'Step Into' (F11) in an interactive debugger?",
         options: [
           "'Step Over' executes the current line without entering helper functions; 'Step Into' dives inside the called function's code",
@@ -1331,8 +1265,7 @@ processFruits();`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Browser DevTools Network Tab)",
+        questionType: "Concept Understanding",
         question: "In the Chrome DevTools Network panel, what does an elevated 'Time To First Byte' (TTFB) latency indicate?",
         options: [
           "Backend server processing delays, slow database queries, or server-side rendering latency before the first response byte is returned",
@@ -1345,8 +1278,7 @@ processFruits();`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap: Memory Leak Forensics)",
+        questionType: "Debugging",
         question: "How can an engineer diagnose a client-side JavaScript memory leak using DevTools Heap Snapshots?",
         options: [
           "Take a heap snapshot, perform the user action multiple times, take another snapshot, and compare to look for detached DOM nodes and uncollected objects",
@@ -1385,8 +1317,7 @@ echo "Status: Ready for production"`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Dependencies vs devDependencies)",
+        questionType: "Concept Understanding",
         question: "What is the difference between 'dependencies' and 'devDependencies' in a package.json file?",
         options: [
           "'dependencies' are required to run the app in production; 'devDependencies' are only needed locally during development and testing",
@@ -1399,8 +1330,7 @@ echo "Status: Ready for production"`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Deterministic CI/CD Installs)",
+        questionType: "Concept Understanding",
         question: "Why do automated CI/CD deployment pipelines always execute 'npm ci' instead of 'npm install'?",
         options: [
           "'npm ci' performs a clean, deterministic install strictly matching 'package-lock.json' without ever updating or modifying the lockfile",
@@ -1413,8 +1343,7 @@ echo "Status: Ready for production"`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Semantic Versioning Rules)",
+        questionType: "Concept Understanding",
         question: "In Semantic Versioning ('MAJOR.MINOR.PATCH'), which version bump contains BREAKING, backwards-incompatible API changes?",
         options: ["MAJOR (e.g. 1.0.0 -> 2.0.0)", "MINOR (e.g. 1.1.0 -> 1.2.0)", "PATCH (e.g. 1.0.1 -> 1.0.2)", "BUILD"],
         correctAnswer: "MAJOR (e.g. 1.0.0 -> 2.0.0)",
@@ -1422,8 +1351,7 @@ echo "Status: Ready for production"`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Bundlers & Tree-Shaking)",
+        questionType: "Concept Understanding",
         question: "What performance optimization does 'Tree-Shaking' perform in modern bundlers like Vite and Webpack?",
         options: [
           "It statically analyzes ES Module imports to eliminate unused exported code from the final production bundle",
@@ -1436,8 +1364,7 @@ echo "Status: Ready for production"`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement / Security Trap)",
+        questionType: "Debugging",
         question: "Why is hardcoding API keys in frontend client code (e.g. React or Next.js components) a catastrophic security vulnerability even in private repos?",
         options: [
           "Frontend code is delivered directly to the user's browser, where anyone can inspect network requests or extract secrets from the bundled JS source",
@@ -1481,8 +1408,7 @@ echo "Container running: web-app-prod (STATUS: Up 12s)"`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Container Mental Model)",
+        questionType: "Concept Understanding",
         question: "What is the primary architectural difference between a Docker container and a traditional Virtual Machine (VM)?",
         options: [
           "Containers share the host operating system kernel and only isolate processes, making them 100x lighter and faster than VMs",
@@ -1495,8 +1421,7 @@ echo "Container running: web-app-prod (STATUS: Up 12s)"`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Dockerfile Layer Caching)",
+        questionType: "Concept Understanding",
         question: "In a production Dockerfile, why is it critical to copy dependency files (e.g. 'package.json') and run install BEFORE copying the rest of the source code?",
         options: [
           "To maximize Docker layer caching so edits to source code files do not invalidate the cached dependency install layer",
@@ -1509,8 +1434,7 @@ echo "Container running: web-app-prod (STATUS: Up 12s)"`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Port Forwarding Mechanics)",
+        questionType: "Concept Understanding",
         question: "When running 'docker run -p 8080:3000 my-app', how does network routing work?",
         options: [
           "Requests made to port 8080 on the host machine are forwarded to port 3000 inside the container's isolated network",
@@ -1523,8 +1447,7 @@ echo "Container running: web-app-prod (STATUS: Up 12s)"`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Persistent Data Storage)",
+        questionType: "Concept Understanding",
         question: "Why must database containers (e.g. PostgreSQL, MySQL) use Docker Volumes rather than storing data directly inside the container filesystem?",
         options: [
           "Containers are ephemeral; without volumes, all database data is permanently destroyed when the container is stopped or upgraded",
@@ -1537,8 +1460,7 @@ echo "Container running: web-app-prod (STATUS: Up 12s)"`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement / DevOps Trap)",
+        questionType: "Debugging",
         question: "What security risk arises when running production Docker containers under the default 'root' user?",
         options: [
           "If an attacker exploits an application remote code execution (RCE) vulnerability, they gain root privileges inside the container, increasing host escape risk",
@@ -1590,8 +1512,7 @@ jobs:
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (CI/CD Concepts)",
+        questionType: "Concept Understanding",
         question: "In modern software engineering, what does Continuous Integration (CI) automate?",
         options: [
           "Automated code linting, compilation, and automated test execution upon every commit or pull request",
@@ -1604,8 +1525,7 @@ jobs:
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (GitHub Actions Structure)",
+        questionType: "Concept Understanding",
         question: "Where must GitHub Actions workflow definition files be placed in a repository?",
         options: [
           "Inside the '.github/workflows/' directory as YAML (.yml or .yaml) files",
@@ -1618,8 +1538,7 @@ jobs:
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Matrix Testing)",
+        questionType: "Concept Understanding",
         question: "What is the purpose of Matrix Builds in a GitHub Actions workflow?",
         options: [
           "It spawns parallel test runners across multiple combinations of operating systems and runtime versions simultaneously",
@@ -1632,8 +1551,7 @@ jobs:
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Secret Management in Workflows)",
+        questionType: "Practical Application",
         question: "How should sensitive cloud deployment credentials (like AWS keys or Vercel tokens) be referenced in GitHub Actions YAML files?",
         options: [
           "Store them in GitHub Encrypted Repository Secrets and reference them via '${{ secrets.TOKEN }}'",
@@ -1646,8 +1564,7 @@ jobs:
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement Trap: Workflow Job Dependencies)",
+        questionType: "Debugging",
         question: "In a multi-job workflow with 'build-and-test' and 'deploy-production', what catastrophic failure occurs if 'deploy-production' omits 'needs: [build-and-test]'?",
         options: [
           "Both jobs run in parallel by default, causing deployment to execute even if the test suite fails with errors!",
@@ -1691,8 +1608,7 @@ echo "Branch pushed to fork origin: Ready to open Pull Request!"`,
     questions: [
       {
         id: 1,
-        difficulty: "Easy",
-        difficultyBadge: "Q1 • Easy (Open Source Model)",
+        questionType: "Concept Understanding",
         question: "In open-source GitHub workflows, what is the purpose of 'Forking' a repository?",
         options: [
           "Creating a personal copy of another user's repository under your own GitHub account so you can experiment freely without affecting the original",
@@ -1705,8 +1621,7 @@ echo "Branch pushed to fork origin: Ready to open Pull Request!"`,
       },
       {
         id: 2,
-        difficulty: "Medium",
-        difficultyBadge: "Q2 • Moderate (Upstream Remote Synchronization)",
+        questionType: "Concept Understanding",
         question: "Why must you configure an 'upstream' remote pointing to the original repository in addition to your 'origin' fork?",
         options: [
           "To fetch and merge the latest code changes made by official maintainers and prevent your local branch from drifting out of date",
@@ -1719,8 +1634,7 @@ echo "Branch pushed to fork origin: Ready to open Pull Request!"`,
       },
       {
         id: 3,
-        difficulty: "Medium",
-        difficultyBadge: "Q3 • Intermediate (Issue Automation in PRs)",
+        questionType: "Concept Understanding",
         question: "What special syntax should you include in a Pull Request description to automatically close an issue upon merging?",
         options: ["Closes #142 (or Fixes #142)", "@issue-142", "delete issue 142", "DONE: 142"],
         correctAnswer: "Closes #142 (or Fixes #142)",
@@ -1728,8 +1642,7 @@ echo "Branch pushed to fork origin: Ready to open Pull Request!"`,
       },
       {
         id: 4,
-        difficulty: "Hard",
-        difficultyBadge: "Q4 • Advanced (Interactive Rebase & Squash)",
+        questionType: "Concept Understanding",
         question: "Why do maintainers often ask contributors to 'squash' their commits before merging a Pull Request?",
         options: [
           "To combine multiple messy draft commits (e.g. 'wip', 'fix typo', 'oops') into a single clean, atomic commit for a readable main history",
@@ -1742,8 +1655,7 @@ echo "Branch pushed to fork origin: Ready to open Pull Request!"`,
       },
       {
         id: 5,
-        difficulty: "Difficult",
-        difficultyBadge: "Q5 • Difficult (Placement / Portfolio Challenge)",
+        questionType: "Scenario Reasoning",
         question: "What differentiates a truly recruiter-ready GitHub capstone project from a typical student tutorial clone?",
         options: [
           "A live working deployed demo link, a comprehensive README with architectural decisions, and proof of automated testing via CI",
@@ -1759,91 +1671,22 @@ echo "Branch pushed to fork origin: Ready to open Pull Request!"`,
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// GENERIC FALLBACK GENERATOR FOR ANY CURRICULUM LESSON
-// Guarantees all remaining lessons have 5 structured questions (Q1 Easy -> Q5 Difficult)
+// COMPREHENSIVE 10-15 QUESTION SUITE BUILDER FOR ANY CURRICULUM LESSON
+// Combines curated topic questions with domain-matched technical assessment items
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function getLessonQuiz(lessonId: string, lessonTitle?: string): LessonQuizQuestion[] {
-  // If dedicated curated questions exist, return them
-  if (LESSON_QUIZ_DATA[lessonId]) {
-    return LESSON_QUIZ_DATA[lessonId].questions;
+  const cleanTitle = lessonTitle || lessonId.replace(/-/g, " ");
+  const curated = LESSON_QUIZ_DATA[lessonId]?.questions ?? [];
+
+  if (curated.length >= 10) {
+    return curated.slice(0, 15).map((q, idx) => ({
+      ...q,
+      id: idx + 1,
+    }));
   }
 
-  const cleanTitle = lessonTitle || lessonId.replace(/-/g, " ");
-
-  // Provide robust 5-question suite tailored for the lesson
-  return [
-    {
-      id: 1,
-      difficulty: "Easy",
-      difficultyBadge: "Q1 • Easy (Concept Foundation)",
-      question: `What is the core engineering concept behind '${cleanTitle}'?`,
-      options: [
-        `It provides a standardized approach to manage, organize, and execute ${cleanTitle} reliably.`,
-        "It is a deprecated technique that is no longer used in modern software engineering.",
-        "It is only applicable to hardware electrical circuit design.",
-        "It replaces the need for algorithms, testing, and debugging entirely.",
-      ],
-      correctAnswer: `It provides a standardized approach to manage, organize, and execute ${cleanTitle} reliably.`,
-      explanation: `${cleanTitle} is a foundational pillar designed to give engineers structured, scalable patterns for solving software problems efficiently.`,
-    },
-    {
-      id: 2,
-      difficulty: "Medium",
-      difficultyBadge: "Q2 • Moderate (Application & Workflow)",
-      question: `When implementing '${cleanTitle}' in a real-world software system, what is the recommended practice?`,
-      options: [
-        "Follow modular separation of concerns and validate inputs before processing.",
-        "Write all logic in a single monolithic file without error handling.",
-        "Avoid writing unit tests or documentation to save development time.",
-        "Hardcode all credentials and configuration directly into the source code.",
-      ],
-      correctAnswer: "Follow modular separation of concerns and validate inputs before processing.",
-      explanation: "Production engineering mandates separation of concerns, robust input sanitization, and defensive error handling.",
-    },
-    {
-      id: 3,
-      difficulty: "Medium",
-      difficultyBadge: "Q3 • Intermediate (Mechanics & Behavior)",
-      question: `What common failure mode occurs when '${cleanTitle}' is misused or poorly architected?`,
-      options: [
-        "Uncontrolled resource leaks, poor algorithmic scaling, or unhandled edge-case crashes.",
-        "The computer will automatically convert the code into assembly language.",
-        "The program will only run on weekend days.",
-        "The code automatically uploads itself to public repositories.",
-      ],
-      correctAnswer: "Uncontrolled resource leaks, poor algorithmic scaling, or unhandled edge-case crashes.",
-      explanation: "Failing to respect underlying system constraints leads to resource bottlenecks, race conditions, or unhandled exception crashes in production.",
-    },
-    {
-      id: 4,
-      difficulty: "Hard",
-      difficultyBadge: "Q4 • Advanced (Trade-offs & Edge Cases)",
-      question: `In high-scale technical systems, what is the primary trade-off when optimizing '${cleanTitle}'?`,
-      options: [
-        "Balancing time complexity (computational latency) versus space complexity (memory consumption).",
-        "Balancing screen brightness versus sound volume.",
-        "Balancing keyboard type versus mouse DPI.",
-        "Choosing between light mode and dark mode execution.",
-      ],
-      correctAnswer: "Balancing time complexity (computational latency) versus space complexity (memory consumption).",
-      explanation: "The fundamental engineering trade-off is almost always space versus time: caching consumes RAM to save CPU cycles, while minimal memory algorithms require more sequential computation.",
-    },
-    {
-      id: 5,
-      difficulty: "Difficult",
-      difficultyBadge: "Q5 • Difficult (Placement / OA Challenge)",
-      question: `In a technical OA or FAANG interview round, what tricky scenario regarding '${cleanTitle}' are interviewers most likely to test?`,
-      options: [
-        "Handling extreme boundary conditions (null pointers, empty inputs, overflow limits, and concurrency races).",
-        "Whether you can type code at over 150 words per minute without looking at the screen.",
-        "Whether you have memorized every single standard library function name in alphabetical order.",
-        "Whether you can draw the company's logo using ASCII characters.",
-      ],
-      correctAnswer: "Handling extreme boundary conditions (null pointers, empty inputs, overflow limits, and concurrency races).",
-      explanation: "Interviewers evaluate production readiness by challenging you with boundary edge cases: empty data structures, integer overflow, concurrency collisions, and off-by-one bounds traps.",
-    },
-  ];
+  return buildTenToFifteenQuestions(lessonId, cleanTitle, curated, 12);
 }
 
 export function getLessonPractice(lessonId: string, lessonTitle?: string): LessonPracticeCode {

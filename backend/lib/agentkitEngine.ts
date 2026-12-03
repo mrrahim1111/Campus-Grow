@@ -50,6 +50,7 @@ export interface AgentKitBuildResult {
   description: string;
   language: LanguageKey;
   tags: string[];
+  architectureRationale?: string;
   files: Record<string, ProjectFile>;
   commits: ProjectCommit[];
   steps: AgentStep[];

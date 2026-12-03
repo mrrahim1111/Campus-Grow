@@ -1,12 +1,37 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import BrandLogo from "@/components/BrandLogo";
 import UpgradeModal from "@/components/UpgradeModal";
+import { createClient } from "@/lib/supabase/client";
 
 export default function CompanyLandingPage() {
+  const router = useRouter();
+
+  // Redirect authenticated students straight to /dashboard (and guard browser bfcache back)
+  useEffect(() => {
+    const supabase = createClient();
+    const checkSession = () => {
+      supabase.auth
+        .getSession()
+        .then(({ data }) => {
+          if (data.session?.user) {
+            router.replace("/dashboard");
+          }
+        })
+        .catch(() => {});
+    };
+    checkSession();
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) checkSession();
+    };
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, [router]);
+
   // Sticky Navbar state
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -520,6 +545,54 @@ export default function CompanyLandingPage() {
                 </div>
               </div>
 
+            </div>
+
+            {/* Platform Core Pillars: Learn • Ask • Build • Grow */}
+            <div className="pt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+              {[
+                {
+                  badge: "LEARN",
+                  icon: "📚",
+                  title: "Engineering Learning Hub",
+                  desc: "Deep textbook-grade CS, DSA, OS, DBMS, Web, and AI/ML lessons with 10–15 interactive checks per module — zero fluff.",
+                  accent: "border-emerald-300 bg-emerald-50/40",
+                },
+                {
+                  badge: "ASK",
+                  icon: "🧠",
+                  title: "Advanced AI Mentor",
+                  desc: "Conversational engineering tutor with streaming answers, syntax-highlighted code, contextual awareness, and persistent threads.",
+                  accent: "border-sky-300 bg-sky-50/40",
+                },
+                {
+                  badge: "BUILD",
+                  icon: "🚀",
+                  title: "Autonomous IDE Project Hub",
+                  desc: "Describe a system in natural language and watch the AI IDE agent plan, write multi-file code, run checks, fix errors, and preview.",
+                  accent: "border-indigo-300 bg-indigo-50/40",
+                },
+                {
+                  badge: "GROW",
+                  icon: "🧭",
+                  title: "Dashboard & Role Explorer",
+                  desc: "Track completed concepts, daily habits, career role readiness, ATS resumes, and atomic AI usage credits in one command center.",
+                  accent: "border-amber-300 bg-amber-50/40",
+                },
+              ].map((pillar) => (
+                <div
+                  key={pillar.badge}
+                  className={`rounded-3xl p-6 bg-white border ${pillar.accent} shadow-xs hover:shadow-md transition space-y-3`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{pillar.icon}</span>
+                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-[#102B24]">
+                      {pillar.badge}
+                    </span>
+                  </div>
+                  <h3 className="text-base font-extrabold text-[#102B24]">{pillar.title}</h3>
+                  <p className="text-xs text-[#557267] leading-relaxed">{pillar.desc}</p>
+                </div>
+              ))}
             </div>
 
           </div>

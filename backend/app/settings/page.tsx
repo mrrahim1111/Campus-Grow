@@ -95,7 +95,7 @@ export default function SettingsPage() {
     } catch {
       // ignore
     }
-    router.push("/login");
+    window.location.replace("/");
   };
 
   return (

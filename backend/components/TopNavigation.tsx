@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
+import ThemeToggle from "@/components/ThemeToggle";
 
 interface TopNavigationProps {
   onOpenMobileMenu?: () => void;
@@ -164,8 +165,9 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
           </form>
         </div>
 
-        {/* Right: Notifications, Settings, Profile */}
+        {/* Right: Theme, Notifications, Settings, Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
+          <ThemeToggle collapsed />
           {/* Settings Shortcut */}
           <Link
             href="/settings"
@@ -295,6 +297,15 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
                   </Link>
 
                   <Link
+                    href="/subscription"
+                    onClick={() => setIsProfileOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#102B24] hover:bg-[#E8F5E9] transition"
+                  >
+                    <span>💳</span>
+                    <span>Subscription &amp; Credits</span>
+                  </Link>
+
+                  <Link
                     href="/admin"
                     onClick={() => setIsProfileOpen(false)}
                     className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#0B7650] bg-emerald-50/70 hover:bg-[#E8F5E9] transition border border-emerald-200/60 mt-1"
@@ -309,7 +320,7 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
                     onClick={async () => {
                       setIsProfileOpen(false);
                       await signOut();
-                      router.push("/login");
+                      window.location.replace("/");
                     }}
                     type="button"
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition text-left cursor-pointer"

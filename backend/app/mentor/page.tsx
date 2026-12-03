@@ -1,17 +1,12 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState, useRef, Suspense } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
-import MobileNav from "@/components/MobileNav";
 import AmbientBackground from "@/components/AmbientBackground";
-import {
-  generateInteractiveCurriculumMentorReply,
-  MentorMode,
-  StudentProfile,
-  InteractiveMentorResult,
-} from "@/lib/mentorKnowledgeEngine";
+import { useSupabaseUser } from "@/hooks/useSupabaseUser";
+import { MentorMode } from "@/lib/mentorKnowledgeEngine";
 
 type MentorPersona = "eli5" | "architect" | "faang" | "doctor";
 
@@ -20,10 +15,8 @@ interface ChatMessage {
   sender: "mentor" | "student";
   text: string;
   timestamp: string;
-  source?: "gemini" | "gemini-raw" | "local-engine";
-  analogy?: string;
-  visualDiagram?: string;
-  codeSnippet?: { lang: string; code: string; title?: string };
+  model?: string;
+  provider?: string;
   quiz?: {
     question: string;
     options: string[];
@@ -32,844 +25,873 @@ interface ChatMessage {
   };
   selectedQuizAnswer?: string;
   followUps?: string[];
-  lessonId?: string;
-  lessonTitle?: string;
+  error?: string;
+}
+
+interface ConversationSummary {
+  id: string;
+  title: string;
+  persona: string;
+  context_lesson?: string | null;
+  updated_at: string;
+}
+
+interface ModelOption {
+  id: string;
+  provider: string;
+  label: string;
+  creditMultiplier: number;
 }
 
 const PERSONA_CONFIGS: Record<
   MentorPersona,
-  { name: string; title: string; icon: string; desc: string; badgeColor: string }
+  { name: string; icon: string; desc: string }
 > = {
   eli5: {
-    name: "ELI5 Analogy Master",
-    title: "Intuitive & Real-World",
-    icon: "🐣",
-    desc: "Explains complex code through pizza deliveries, traffic lights, and everyday objects.",
-    badgeColor: "bg-amber-100 text-amber-800 border-amber-300",
+    name: "Intuitive Tutor",
+    icon: "💡",
+    desc: "Clear mental models, analogies & step-by-step code walkthroughs",
   },
   architect: {
-    name: "Senior FAANG Architect",
-    title: "Production Systems",
-    icon: "👨‍🏫",
-    desc: "Teaches high-scale distributed systems, design patterns, clean code, and trade-offs.",
-    badgeColor: "bg-purple-100 text-purple-800 border-purple-300",
+    name: "Principal Architect",
+    icon: "🏛️",
+    desc: "Distributed systems, trade-offs, clean design & production architecture",
   },
   faang: {
-    name: "Placement Interviewer",
-    title: "FAANG OA & Big-O",
+    name: "Interview Coach",
     icon: "💼",
-    desc: "Drills edge cases, time/space complexity, 10⁸ operations limits, and interview traps.",
-    badgeColor: "bg-rose-100 text-rose-800 border-rose-300",
+    desc: "Big-O optimization, edge cases, OA patterns & complexity trade-offs",
   },
   doctor: {
-    name: "Code Doctor & Bug Buster",
-    title: "Debugging & Errors",
-    icon: "🛠️",
-    desc: "Diagnoses segmentation faults, compiler errors, memory leaks, and fixes broken code.",
-    badgeColor: "bg-blue-100 text-blue-800 border-blue-300",
+    name: "Bug Doctor",
+    icon: "🩺",
+    desc: "Compiler errors, segfaults, memory leaks & line-by-line debugging",
   },
 };
 
-const CURRICULUM_TOPIC_PILLS = [
-  { label: "💡 C Pointers & Memory", prompt: "Explain how pointers and memory work in C with an everyday real-world analogy." },
-  { label: "⚡ Dynamic Programming", prompt: "How do I identify state transitions and solve 0/1 Knapsack with DP?" },
-  { label: "🌐 Graph & Dijkstra", prompt: "Explain Dijkstra's shortest path algorithm step-by-step with an analogy." },
-  { label: "🗄️ B+ Tree Indexing", prompt: "How do B+ Trees and database indexes speed up SQL queries under the hood?" },
-  { label: "🧵 Mutexes & Semaphores", prompt: "Explain the difference between a Mutex and a Semaphore in operating systems." },
-  { label: "▲ Next.js RSC & Actions", prompt: "How do React Server Components (RSC) and Server Actions work in Next.js?" },
-  { label: "🤖 Transformers & RAG", prompt: "Explain how Scaled Dot-Product Attention and Vector RAG work in GenAI." },
-  { label: "☁️ Docker & Kubernetes", prompt: "Explain containerization and how Kubernetes orchestrates pods." },
-  { label: "📬 Kafka & Message Queues", prompt: "How does Apache Kafka ensure message ordering and consumer group scaling?" },
-  { label: "🏛️ Distributed Rate Limiter", prompt: "How do I design a distributed rate limiter using Redis and sliding windows?" },
-  { label: "💼 Placement OA Sprints", prompt: "What high-yield coding patterns should I master for 15-40 LPA campus tests?" },
-  { label: "🛠️ Fix Merge Conflict", prompt: "How do I fix a Git merge conflict in simple steps?" },
+const SUGGESTED_PROMPTS = [
+  {
+    title: "Pointers & Stack vs Heap",
+    category: "Systems & C",
+    prompt:
+      "Explain how pointers, stack frames, and heap memory work in C with a step-by-step memory diagram and common segfault pitfalls.",
+  },
+  {
+    title: "Dynamic Programming Patterns",
+    category: "Algorithms",
+    prompt:
+      "Teach me how to recognize when a problem needs Dynamic Programming and walk through a dry run of 0/1 Knapsack.",
+  },
+  {
+    title: "Database Indexing & B+ Trees",
+    category: "DBMS & SQL",
+    prompt:
+      "How do B+ Tree indexes speed up SQL queries internally, and when does adding an index hurt write performance?",
+  },
+  {
+    title: "Distributed Rate Limiter",
+    category: "System Design",
+    prompt:
+      "Walk through designing a distributed rate limiter handling 100k RPS using Redis and Token Bucket vs Sliding Window.",
+  },
+  {
+    title: "Debug Async / Race Condition",
+    category: "Debugging",
+    prompt:
+      "What causes race conditions in concurrent APIs or threads, and how do mutexes and atomic database transactions prevent them?",
+  },
+  {
+    title: "Plan Full-Stack Project",
+    category: "Project Guidance",
+    prompt:
+      "How should I structure a full-stack expense tracker with auth, PostgreSQL schema, REST APIs, and unit tests?",
+  },
 ];
 
-export default function MentorPage() {
-  const router = useRouter();
-  const chatBottomRef = useRef<HTMLDivElement>(null);
+function CodeBlockWithCopy({
+  language,
+  code,
+}: {
+  language: string;
+  code: string;
+}) {
+  const [copied, setCopied] = useState(false);
 
-  const [studentName, setStudentName] = useState("Student");
-  const [studentBranch, setStudentBranch] = useState("CSE");
-  const [studentYear, setStudentYear] = useState("");
-  const [studentGoal, setStudentGoal] = useState("");
-  const [studentInterests, setStudentInterests] = useState<string[]>([]);
-  const [completedCount, setCompletedCount] = useState(0);
+  const handleCopy = () => {
+    navigator.clipboard.writeText(code);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
+  };
+
+  return (
+    <div className="my-3 rounded-2xl overflow-hidden border border-slate-800 bg-[#0B1120] text-slate-100 shadow-sm">
+      <div className="flex items-center justify-between px-4 py-2 bg-slate-900/90 border-b border-slate-800 text-[11px]">
+        <span className="font-mono font-bold uppercase text-emerald-400">
+          {language || "code"}
+        </span>
+        <button
+          type="button"
+          onClick={handleCopy}
+          className="px-2.5 py-0.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 font-semibold transition cursor-pointer"
+        >
+          {copied ? "✓ Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="p-4 overflow-x-auto text-xs leading-relaxed font-mono text-sky-100">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function MentorWorkspaceInner() {
+  const searchParams = useSearchParams();
+  const lessonParam = searchParams.get("lesson") || "";
+  const topicParam = searchParams.get("topic") || "";
+  const langParam = searchParams.get("lang") || "";
+
+  const { user, profile } = useSupabaseUser();
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const [persona, setPersona] = useState<MentorPersona>("eli5");
   const [mode, setMode] = useState<MentorMode>("EXPLAIN");
+  const [models, setModels] = useState<ModelOption[]>([]);
+  const [selectedModelId, setSelectedModelId] = useState<string>("");
+
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [showHistorySidebar, setShowHistorySidebar] = useState(true);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
-  const [isTyping, setIsTyping] = useState(false);
-  const [copiedCodeId, setCopiedCodeId] = useState<string | null>(null);
-  const [speakingMessageId, setSpeakingMessageId] = useState<string | null>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "msg-welcome",
-      sender: "mentor",
-      source: "local-engine",
-      text: `👋 **Welcome to your Interactive AI Engineering Study Mentor!**
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
+  const [creditAllowance, setCreditAllowance] = useState<number>(60);
+  const [planName, setPlanName] = useState<"free" | "pro">("free");
 
-I am ready to guide you across **60+ engineering curriculum modules** spanning Year 1 Foundations, Year 2 Core Computer Science, Year 3 Specializations, and Year 4 Placements & High-Scale System Design.
-
-### 🌟 Mentor Capabilities:
-- 💡 **Everyday Real-World Analogies**: Abstract memory, pointers, and algorithms made immediately intuitive.
-- 📊 **Visual Memory Models**: ASCII diagrams showing exactly how RAM, pointers, and pipelines flow.
-- 💻 **1-Click Terminal Practice**: Run any code snippet directly in our built-in web terminal.
-- 🔊 **Voice Narration**: Listen to any explanation aloud with the **Read Aloud** button.
-- 🧠 **Interactive Pop Quizzes**: Instant clickable checkpoints directly in the chat stream!
-
-Choose a mentor persona above or pick a topic below to begin!`,
-      timestamp: "Just now",
-      followUps: [
-        "💡 Explain pointers with an everyday analogy",
-        "⚡ How does Dynamic Programming work?",
-        "🏛️ How does Redis caching work in System Design?",
-        "💼 What coding patterns appear in FAANG OA rounds?",
-      ],
-    },
-  ]);
-
-  // Load student profile & completed modules
+  // Load configured AI capabilities & wallet credits
   useEffect(() => {
-    try {
-      const savedStudent = localStorage.getItem("studentData");
-      if (savedStudent) {
-        const parsed = JSON.parse(savedStudent);
-        if (parsed.name) setStudentName(parsed.name);
-        if (parsed.branch) setStudentBranch(parsed.branch);
-        if (typeof parsed.year === "string") setStudentYear(parsed.year);
-        if (typeof parsed.goal === "string") setStudentGoal(parsed.goal);
-        if (Array.isArray(parsed.interests)) {
-          setStudentInterests(
-            parsed.interests.filter((i: unknown): i is string => typeof i === "string")
-          );
+    fetch("/api/ai/capabilities")
+      .then((r) => r.json())
+      .then((d) => {
+        if (Array.isArray(d.models) && d.models.length > 0) {
+          setModels(d.models);
+          setSelectedModelId(d.models[0].id);
         }
-      }
+      })
+      .catch(() => {});
 
-      const completed = JSON.parse(
-        localStorage.getItem("completedLessons") || "[]"
-      );
-      if (Array.isArray(completed)) setCompletedCount(completed.length);
-    } catch {
-      // Ignore
+    fetch("/api/credits")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.wallet) {
+          setCreditBalance(d.wallet.balance);
+          setCreditAllowance(d.wallet.monthlyAllowance);
+          setPlanName(d.wallet.plan);
+        }
+      })
+      .catch(() => {});
+
+    loadConversations();
+  }, [user]);
+
+  useEffect(() => {
+    if (topicParam && messages.length === 0) {
+      setInput(`Explain "${topicParam}" clearly with internal mechanics, a code example, and common mistakes.`);
     }
-  }, []);
+  }, [topicParam]);
 
-  // Auto-scroll chat stream
   useEffect(() => {
-    chatBottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, isTyping]);
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, isStreaming]);
 
-  // Clean up speech synthesis on unmount
-  useEffect(() => {
-    return () => {
-      if (typeof window !== "undefined" && window.speechSynthesis) {
-        window.speechSynthesis.cancel();
+  const loadConversations = async () => {
+    try {
+      const res = await fetch("/api/mentor/conversations");
+      if (res.ok) {
+        const data = await res.json();
+        setConversations(data.conversations || []);
       }
-    };
-  }, []);
-
-  const modeDescriptions: Record<MentorMode, { title: string; prompt: string }> = {
-    EXPLAIN: {
-      title: "Explain Concept",
-      prompt: "Explain pointers and memory in C using an intuitive everyday analogy.",
-    },
-    HINT: {
-      title: "Get a Hint",
-      prompt: "Give me a gentle hint on how to reverse a linked list without giving away the full answer.",
-    },
-    DEBUG: {
-      title: "Debug Error",
-      prompt: "Why am I getting 'segmentation fault' when reading a string in C?",
-    },
-    PRACTICE: {
-      title: "Practice Challenge",
-      prompt: "Give me a practical challenge on binary search with edge cases.",
-    },
-    QUIZ: {
-      title: "Interactive Pop Quiz",
-      prompt: "Test my understanding of SQL JOINs and ACID transactions with a quiz.",
-    },
-    PROJECT: {
-      title: "Project Guidance",
-      prompt: "How should I structure a full-stack student portal with React and a REST API?",
-    },
-    ROADMAP: {
-      title: "Roadmap Advice",
-      prompt: `What should I focus on next as a ${studentBranch} student?`,
-    },
-    CAREER: {
-      title: "Placement Mastery",
-      prompt: "What high-yield coding topics do top tech companies test in campus OA rounds?",
-    },
+    } catch {
+      // ignore
+    }
   };
 
-  const handleSend = async (textToSend?: string) => {
-    const query = (textToSend ?? input).trim();
-    if (!query || isTyping) return;
+  const openConversation = async (id: string) => {
+    setErrorBanner(null);
+    try {
+      const res = await fetch(`/api/mentor/conversations?conversationId=${id}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setActiveConversationId(id);
+      if (data.conversation?.persona && PERSONA_CONFIGS[data.conversation.persona as MentorPersona]) {
+        setPersona(data.conversation.persona as MentorPersona);
+      }
+      const loaded: ChatMessage[] = (data.messages || []).map((m: Record<string, unknown>) => {
+        const payload = (m.payload as Record<string, unknown>) || {};
+        return {
+          id: String(m.id),
+          sender: m.role === "assistant" ? "mentor" : "student",
+          text: String(m.content || ""),
+          timestamp: new Date(String(m.created_at || Date.now())).toLocaleTimeString([], {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
+          model: m.model_used ? String(m.model_used) : undefined,
+          quiz: payload.quiz as ChatMessage["quiz"],
+          followUps: payload.followUps as string[] | undefined,
+        };
+      });
+      setMessages(loaded);
+    } catch {
+      // ignore
+    }
+  };
 
-    const studentMsg: ChatMessage = {
-      id: `msg-student-${Date.now()}`,
-      sender: "student",
-      text: query,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    };
+  const deleteConversation = async (id: string) => {
+    try {
+      await fetch(`/api/mentor/conversations?conversationId=${id}`, { method: "DELETE" });
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (activeConversationId === id) {
+        startNewConversation();
+      }
+    } catch {
+      // ignore
+    }
+  };
 
-    setMessages((prev) => [...prev, studentMsg]);
+  const startNewConversation = () => {
+    setActiveConversationId(null);
+    setMessages([]);
+    setErrorBanner(null);
+    textareaRef.current?.focus();
+  };
+
+  const sendPrompt = async (promptText: string, replaceLastAssistant = false) => {
+    const trimmed = promptText.trim();
+    if (!trimmed || isStreaming) return;
+
+    setErrorBanner(null);
     setInput("");
-    setIsTyping(true);
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
 
-    const profile: StudentProfile = {
-      name: studentName,
-      branch: studentBranch,
-      year: studentYear,
-      goal: studentGoal,
-      interests: studentInterests,
-      completedLessons: completedCount,
-    };
+    const nowTime = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    const assistantMsgId = `mentor-${Date.now()}`;
+
+    let historyPayload = messages.map((m) => ({ sender: m.sender, text: m.text }));
+    if (replaceLastAssistant) {
+      setMessages((prev) => {
+        const trimmedList =
+          prev.length > 0 && prev[prev.length - 1].sender === "mentor"
+            ? prev.slice(0, -1)
+            : prev;
+        historyPayload = trimmedList.map((m) => ({ sender: m.sender, text: m.text }));
+        return [
+          ...trimmedList,
+          { id: assistantMsgId, sender: "mentor", text: "", timestamp: nowTime },
+        ];
+      });
+    } else {
+      const studentMsg: ChatMessage = {
+        id: `student-${Date.now()}`,
+        sender: "student",
+        text: trimmed,
+        timestamp: nowTime,
+      };
+      const placeholderAssistant: ChatMessage = {
+        id: assistantMsgId,
+        sender: "mentor",
+        text: "",
+        timestamp: nowTime,
+      };
+      setMessages((prev) => [...prev, studentMsg, placeholderAssistant]);
+    }
+
+    setIsStreaming(true);
 
     try {
-      // Call backend AI Mentor endpoint
+      const operationId = `mentor:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
       const res = await fetch("/api/mentor/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: query,
+          message: trimmed,
           mode,
           persona,
-          profile,
-          history: messages.slice(-6).map((m) => ({
-            sender: m.sender,
-            text: m.text,
-          })),
+          preferredModelId: selectedModelId || undefined,
+          conversationId: activeConversationId || undefined,
+          operationId,
+          stream: true,
+          lessonContext: lessonParam || topicParam
+            ? {
+                lessonId: lessonParam || undefined,
+                lessonTitle: topicParam || lessonParam || undefined,
+                language: langParam || undefined,
+              }
+            : undefined,
+          profile: {
+            name: profile?.name || "Student",
+            branch: profile?.branch || "Computer Science",
+            year: profile?.year || "Engineering",
+          },
+          history: historyPayload,
         }),
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        const result: InteractiveMentorResult = data.result;
-
-        const mentorMsg: ChatMessage = {
-          id: `msg-mentor-${Date.now()}`,
-          sender: "mentor",
-          source: data.source || "local-engine",
-          text: result.text,
-          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          analogy: result.analogy,
-          visualDiagram: result.visualDiagram,
-          codeSnippet: result.codeSnippet,
-          quiz: result.quiz,
-          followUps: result.followUps,
-          lessonId: result.lessonId,
-          lessonTitle: result.lessonTitle,
-        };
-
-        setMessages((prev) => [...prev, mentorMsg]);
-        setIsTyping(false);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const errMsg =
+          errData.code === "INSUFFICIENT_CREDITS"
+            ? `You have ${errData.balance ?? 0} credits remaining (${errData.required ?? 1} required). Visit Subscription & Credits to top up.`
+            : errData.error || "Unable to complete request.";
+        setErrorBanner(errMsg);
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantMsgId ? { ...m, error: errMsg, text: errMsg } : m))
+        );
         return;
       }
-    } catch (e) {
-      console.warn("API call failed, falling back to local engine:", e);
-    }
 
-    // High-speed fallback
-    const result = generateInteractiveCurriculumMentorReply(query, mode, profile);
-    const mentorMsg: ChatMessage = {
-      id: `msg-mentor-${Date.now()}`,
-      sender: "mentor",
-      source: "local-engine",
-      text: result.text,
-      timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      analogy: result.analogy,
-      visualDiagram: result.visualDiagram,
-      codeSnippet: result.codeSnippet,
-      quiz: result.quiz,
-      followUps: result.followUps,
-      lessonId: result.lessonId,
-      lessonTitle: result.lessonTitle,
-    };
+      const reader = res.body?.getReader();
+      if (!reader) throw new Error("No response stream received.");
 
-    setMessages((prev) => [...prev, mentorMsg]);
-    setIsTyping(false);
-  };
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let currentEvent = "message";
 
-  // Text to speech voice narration
-  const handleSpeak = (id: string, text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-      alert("Text-to-speech is not supported in this browser.");
-      return;
-    }
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
 
-    if (speakingMessageId === id) {
-      window.speechSynthesis.cancel();
-      setSpeakingMessageId(null);
-      return;
-    }
+        for (const line of lines) {
+          if (line.startsWith("event: ")) {
+            currentEvent = line.slice(7).trim();
+          } else if (line.startsWith("data: ")) {
+            const raw = line.slice(6).trim();
+            if (!raw) continue;
+            try {
+              const payload = JSON.parse(raw);
 
-    window.speechSynthesis.cancel();
-    // Clean markdown characters for smooth speech
-    const cleanSpeech = text
-      .replace(/[*#`_~>\[\]\(\)]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-
-    const utterance = new SpeechSynthesisUtterance(cleanSpeech);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.0;
-    utterance.onend = () => setSpeakingMessageId(null);
-    utterance.onerror = () => setSpeakingMessageId(null);
-
-    setSpeakingMessageId(id);
-    window.speechSynthesis.speak(utterance);
-  };
-
-  // Click option in interactive quiz
-  const handleSelectQuizAnswer = (messageId: string, optionKey: string) => {
-    setMessages((prev) =>
-      prev.map((msg) => {
-        if (msg.id === messageId) {
-          return {
-            ...msg,
-            selectedQuizAnswer: optionKey,
-          };
+              if (currentEvent === "meta") {
+                if (payload.conversationId) setActiveConversationId(payload.conversationId);
+                if (typeof payload.remainingCredits === "number") {
+                  setCreditBalance(payload.remainingCredits);
+                }
+              } else if (currentEvent === "delta") {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId ? { ...m, text: m.text + (payload.text || "") } : m
+                  )
+                );
+              } else if (currentEvent === "done") {
+                if (payload.conversationId) setActiveConversationId(payload.conversationId);
+                if (typeof payload.remainingCredits === "number") {
+                  setCreditBalance(payload.remainingCredits);
+                }
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantMsgId
+                      ? {
+                          ...m,
+                          text: payload.text || m.text,
+                          model: payload.model,
+                          provider: payload.provider,
+                          quiz: payload.quiz,
+                          followUps: payload.followUps,
+                        }
+                      : m
+                  )
+                );
+                loadConversations();
+              } else if (currentEvent === "error") {
+                setErrorBanner(payload.error || "AI Mentor error (credits refunded if charged).");
+                if (typeof payload.remainingCredits === "number") {
+                  setCreditBalance(payload.remainingCredits);
+                }
+              }
+            } catch {
+              // ignore malformed SSE chunk
+            }
+          }
         }
-        return msg;
-      })
-    );
-  };
-
-  // Pre-load code into terminal and navigate
-  const handleOpenInTerminal = (code: string, lang?: string, title?: string) => {
-    try {
-      sessionStorage.setItem("terminal_preload_code", code);
-      sessionStorage.setItem("terminal_preload_lang", lang || "c");
-      sessionStorage.setItem("terminal_preload_title", title || "Practice Code");
-    } catch {
-      // Ignore
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Connection interrupted. Please retry.";
+      setErrorBanner(msg);
+      setMessages((prev) =>
+        prev.map((m) => (m.id === assistantMsgId ? { ...m, error: msg, text: m.text || msg } : m))
+      );
+    } finally {
+      setIsStreaming(false);
     }
-    router.push("/terminal");
   };
 
-  const handleCopyCode = (id: string, code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCodeId(id);
-    setTimeout(() => setCopiedCodeId(null), 2000);
-  };
-
-  const handleClearChat = () => {
-    if (typeof window !== "undefined" && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-      setSpeakingMessageId(null);
+  const handleRetryMessage = (idx: number) => {
+    // Find nearest preceding student prompt
+    for (let i = idx - 1; i >= 0; i--) {
+      if (messages[i].sender === "student") {
+        sendPrompt(messages[i].text, true);
+        return;
+      }
     }
-    setMessages([
-      {
-        id: `msg-reset-${Date.now()}`,
-        sender: "mentor",
-        source: "local-engine",
-        text: `Conversation reset! What topic across our 60+ curriculum lessons would you like to explore, ${studentName}?`,
-        timestamp: "Just now",
-        followUps: [
-          "💡 Explain pointers with an everyday analogy",
-          "⚡ Explain Dynamic Programming state transitions",
-          "🗄️ Explain database indexing and B+ Trees",
-          "🌐 What is the difference between TCP and UDP?",
-        ],
-      },
-    ]);
-  };
-
-  // Export full chat as markdown study notes
-  const handleExportChat = () => {
-    const mdContent = messages
-      .map((m) => {
-        const speaker = m.sender === "student" ? `### 👤 ${studentName}` : `### 🤖 AI Mentor (${PERSONA_CONFIGS[persona].name})`;
-        let body = `${speaker} [${m.timestamp}]\n\n${m.text}`;
-        if (m.analogy) body += `\n\n> 💡 **Analogy**: ${m.analogy}`;
-        if (m.visualDiagram) body += `\n\n\`\`\`text\n${m.visualDiagram}\n\`\`\``;
-        if (m.codeSnippet) body += `\n\n\`\`\`${m.codeSnippet.lang}\n${m.codeSnippet.code}\n\`\`\``;
-        return body;
-      })
-      .join("\n\n---\n\n");
-
-    const blob = new Blob([`# CampusGrow Study Notes\nDate: ${new Date().toLocaleDateString()}\n\n` + mdContent], {
-      type: "text/markdown",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `CampusGrow-Mentor-Notes-${new Date().toISOString().slice(0, 10)}.md`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   return (
-    <AmbientBackground intensity="mentor">
-      <div className="flex-1 min-h-screen bg-transparent text-slate-900 dark:text-slate-100 flex flex-col font-sans">
-      {/* Top Header */}
-      <header className="bg-white/80 dark:bg-[#101B2D]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/10 px-5 lg:px-8 py-3.5 shrink-0 transition-colors">
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-purple-100 dark:bg-purple-950/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 font-bold text-lg shadow-2xs">
-                💡
-              </span>
-              <div>
-                <h1 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  Interactive AI Study Mentor
-                  <span className="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-md">
-                    60+ Modules Trained
+    <AmbientBackground intensity="dashboard">
+      <div className="flex-1 flex h-[calc(100vh-4.25rem)] overflow-hidden">
+        {/* ── Left Conversation History Sidebar ── */}
+        {showHistorySidebar && (
+          <aside className="hidden md:flex w-72 shrink-0 flex-col border-r border-[#B9E4C9]/60 dark:border-white/10 bg-white/75 dark:bg-slate-950/75 backdrop-blur-xl">
+            <div className="p-4 border-b border-[#B9E4C9]/40 dark:border-white/10 space-y-3">
+              <button
+                type="button"
+                onClick={startNewConversation}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#16865A] hover:bg-[#0B7650] text-white text-xs font-extrabold shadow-xs transition cursor-pointer"
+              >
+                <span>＋</span>
+                <span>New Conversation</span>
+              </button>
+
+              {creditBalance !== null && (
+                <Link
+                  href="/subscription"
+                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-[#B9E4C9] dark:border-emerald-800/50 text-[11px] font-bold text-[#102B24] dark:text-emerald-200 hover:brightness-95 transition"
+                >
+                  <span>💳 {planName === "pro" ? "Pro Credits" : "Free Credits"}</span>
+                  <span className="font-mono text-[#16865A] dark:text-emerald-300">
+                    {creditBalance}/{creditAllowance}
                   </span>
-                </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Everyday analogies • Visual memory models • Voice narration • Live terminal sandbox
+                </Link>
+              )}
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+              <p className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-[#557267] dark:text-slate-400">
+                Recent Conversations
+              </p>
+              {conversations.length === 0 ? (
+                <p className="px-2 py-4 text-xs text-[#557267] dark:text-slate-500">
+                  Your saved engineering conversations appear here.
+                </p>
+              ) : (
+                conversations.map((c) => {
+                  const isActive = c.id === activeConversationId;
+                  return (
+                    <div
+                      key={c.id}
+                      className={`group flex items-center justify-between rounded-xl px-3 py-2 text-xs transition cursor-pointer ${
+                        isActive
+                          ? "bg-emerald-500/15 text-[#0B7650] dark:text-emerald-300 font-bold border border-emerald-500/30"
+                          : "hover:bg-slate-100/80 dark:hover:bg-white/5 text-[#102B24] dark:text-slate-300"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openConversation(c.id)}
+                        className="flex-1 text-left truncate cursor-pointer"
+                      >
+                        {c.title}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteConversation(c.id)}
+                        className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-rose-500 ml-2 cursor-pointer"
+                        title="Delete conversation"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </aside>
+        )}
+
+        {/* ── Main Conversational Workspace ── */}
+        <div className="flex-1 flex flex-col min-w-0">
+          {/* Top Mentor Bar */}
+          <div className="px-4 sm:px-6 py-3 border-b border-[#B9E4C9]/50 dark:border-white/10 bg-white/75 dark:bg-slate-950/75 backdrop-blur-xl flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowHistorySidebar(!showHistorySidebar)}
+                className="hidden md:inline-flex p-2 rounded-xl border border-[#B9E4C9]/70 dark:border-white/15 bg-white dark:bg-slate-900 text-xs font-bold cursor-pointer"
+                title="Toggle conversation history"
+              >
+                ☰
+              </button>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-sm sm:text-base font-black text-[#102B24] dark:text-white">
+                    CampusGrow AI Mentor
+                  </h1>
+                  {(lessonParam || topicParam) && (
+                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-[#0B7650] dark:text-emerald-300 border border-[#B9E4C9] dark:border-emerald-700/40">
+                      📖 Context: {topicParam || lessonParam}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#557267] dark:text-slate-400">
+                  {PERSONA_CONFIGS[persona].name} • {profile?.year || "Engineering"} ({profile?.branch || "CSE"})
                 </p>
               </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleExportChat}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:bg-slate-200 dark:hover:bg-white/10 transition shadow-2xs cursor-pointer"
-              title="Download conversation notes"
-            >
-              <span>📥</span>
-              <span>Export Notes</span>
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <select
+                value={persona}
+                onChange={(e) => setPersona(e.target.value as MentorPersona)}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-[#B9E4C9] dark:border-white/15 text-[#102B24] dark:text-slate-100"
+              >
+                {Object.entries(PERSONA_CONFIGS).map(([k, cfg]) => (
+                  <option key={k} value={k}>
+                    {cfg.icon} {cfg.name}
+                  </option>
+                ))}
+              </select>
 
-            <Link
-              href="/terminal"
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition shadow-2xs"
-            >
-              <span>💻</span>
-              <span>Open Terminal</span>
-            </Link>
-
-            <button
-              onClick={handleClearChat}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 transition cursor-pointer"
-              title="Reset conversation"
-            >
-              🔄 New Chat
-            </button>
-
-            <MobileNav breakpoint="lg" />
-          </div>
-        </div>
-      </header>
-
-      {/* Main Chat Container */}
-      <div className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-5 flex flex-col min-h-0">
-        {/* Mentor Persona Selector */}
-        <div className="bg-white/80 dark:bg-[#101B2D]/85 backdrop-blur-xl rounded-2xl border border-slate-200/80 dark:border-white/10 p-3 shadow-xs shrink-0 mb-3 transition-colors">
-          <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100 dark:border-white/5">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-              <span>🎭</span> Select Mentor Persona:
-            </span>
-            <span className="text-[11px] font-semibold text-purple-700 dark:text-purple-300">
-              {PERSONA_CONFIGS[persona].desc}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {(Object.keys(PERSONA_CONFIGS) as MentorPersona[]).map((p) => {
-              const cfg = PERSONA_CONFIGS[p];
-              const isSelected = persona === p;
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPersona(p)}
-                  className={`flex items-center gap-2 p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                    isSelected
-                      ? "border-[#13C995] bg-[#13C995]/10 dark:bg-[#13C995]/15 ring-1 ring-[#13C995]/30 shadow-xs"
-                      : "border-slate-200/80 dark:border-white/10 bg-white/60 dark:bg-white/[0.02] hover:bg-slate-50 dark:hover:bg-white/5 hover:border-slate-300 dark:hover:border-white/20"
-                  }`}
+              {models.length > 0 && (
+                <select
+                  value={selectedModelId}
+                  onChange={(e) => setSelectedModelId(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-slate-900 border border-[#B9E4C9] dark:border-white/15 text-[#102B24] dark:text-slate-100"
                 >
-                  <span className="text-2xl shrink-0">{cfg.icon}</span>
-                  <div className="min-w-0">
-                    <p className={`text-xs font-black truncate ${isSelected ? "text-emerald-950 dark:text-emerald-300" : "text-slate-800 dark:text-slate-200"}`}>
-                      {cfg.name}
-                    </p>
-                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate font-medium">
-                      {cfg.title}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+                  {models.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label} ({m.creditMultiplier} cr)
+                    </option>
+                  ))}
+                </select>
+              )}
 
-        {/* Mentor Mode Selector Tabs */}
-        <div className="bg-white/80 dark:bg-[#101B2D]/85 backdrop-blur-xl rounded-2xl border border-slate-200/80 dark:border-white/10 p-2.5 shadow-sm shrink-0 transition-colors">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-thin">
-            {(
-              [
-                "EXPLAIN",
-                "HINT",
-                "DEBUG",
-                "PRACTICE",
-                "QUIZ",
-                "PROJECT",
-                "ROADMAP",
-                "CAREER",
-              ] as MentorMode[]
-            ).map((m) => {
-              const isSelected = mode === m;
-              return (
-                <button
-                  key={m}
-                  onClick={() => setMode(m)}
-                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                    isSelected
-                      ? "bg-gradient-to-r from-[#13C995] to-[#55C8FF] text-slate-950 font-black shadow-sm shadow-emerald-500/20"
-                      : "bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {modeDescriptions[m].title}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Quick Prompt Suggestion */}
-          <div className="mt-2 pt-2 border-t border-slate-100 dark:border-white/5 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 px-1">
-            <span className="font-medium hidden sm:inline">Suggested question for {modeDescriptions[mode].title}:</span>
-            <button
-              onClick={() => handleSend(modeDescriptions[mode].prompt)}
-              className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 font-semibold hover:underline truncate text-left cursor-pointer"
-            >
-              "{modeDescriptions[mode].prompt}" →
-            </button>
-          </div>
-        </div>
-
-        {/* Curriculum Topic Quick Pills */}
-        <div className="mt-3 overflow-x-auto pb-1 shrink-0">
-          <div className="flex items-center gap-1.5 whitespace-nowrap">
-            {CURRICULUM_TOPIC_PILLS.map((pill, idx) => (
               <button
-                key={idx}
-                onClick={() => handleSend(pill.prompt)}
-                className="px-3 py-1 rounded-full text-[11px] font-semibold bg-white/80 dark:bg-[#101B2D]/80 backdrop-blur-md hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 border border-slate-200/80 dark:border-white/10 hover:border-emerald-300 dark:hover:border-emerald-600 shadow-2xs transition cursor-pointer"
+                type="button"
+                onClick={startNewConversation}
+                className="md:hidden px-3 py-1.5 rounded-xl text-xs font-bold bg-[#16865A] text-white"
               >
-                {pill.label}
+                + New
               </button>
-            ))}
+            </div>
           </div>
-        </div>
 
-        {/* Chat Stream Area */}
-        <div className="mt-3.5 flex-1 overflow-y-auto space-y-5 p-4 sm:p-5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/70 dark:bg-[#101B2D]/70 backdrop-blur-xl shadow-sm min-h-[380px] transition-colors">
-          {messages.map((msg) => (
-            <div
-              key={msg.id}
-              className={`flex flex-col ${
-                msg.sender === "student" ? "items-end" : "items-start"
-              }`}
-            >
-              <div
-                className={`max-w-3xl rounded-2xl p-4 sm:p-5 ${
-                  msg.sender === "student"
-                    ? "bg-gradient-to-r from-[#13C995] to-[#0FA87D] text-slate-950 font-medium rounded-br-none shadow-md shadow-emerald-500/20"
-                    : "bg-white dark:bg-[#0B1220]/90 backdrop-blur-md text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-white/10 rounded-bl-none shadow-sm"
-                }`}
-              >
-                {/* Header label */}
-                <div className="flex items-center justify-between gap-3 mb-2.5 text-[11px] font-mono">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold flex items-center gap-1.5">
-                      {msg.sender === "student" ? `👤 ${studentName}` : `${PERSONA_CONFIGS[persona].icon} ${PERSONA_CONFIGS[persona].name}`}
-                    </span>
-                    {msg.source && msg.sender === "mentor" && (
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300">
-                        {msg.source.startsWith("gemini") ? "✨ Gemini AI" : "⚡ Knowledge Engine"}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    {msg.sender === "mentor" && (
-                      <button
-                        onClick={() => handleSpeak(msg.id, msg.text)}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
-                          speakingMessageId === msg.id
-                            ? "bg-emerald-500 text-slate-950 animate-pulse font-black"
-                            : "bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/20 text-slate-700 dark:text-slate-300"
-                        }`}
-                        title="Read aloud"
-                      >
-                        {speakingMessageId === msg.id ? "⏹ Stop" : "🔊 Listen"}
-                      </button>
-                    )}
-                    <span className="opacity-70">{msg.timestamp}</span>
-                  </div>
+          {/* Scrollable Messages / Welcome Screen */}
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-10 py-6">
+            <div className="max-w-3xl mx-auto space-y-6">
+              {errorBanner && (
+                <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center justify-between gap-4">
+                  <span>⚠️ {errorBanner}</span>
+                  <Link href="/subscription" className="underline font-bold shrink-0">
+                    Manage Credits →
+                  </Link>
                 </div>
+              )}
 
-                {/* 1. Everyday Real-World Analogy Card (if present) */}
-                {msg.analogy && (
-                  <div className="mb-3.5 p-3.5 rounded-xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border border-amber-500/30 text-slate-800 dark:text-amber-100 shadow-2xs">
-                    <div className="flex items-center gap-2 mb-1.5">
-                      <span className="text-base">💡</span>
-                      <h4 className="text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-300">
-                        Everyday Real-World Analogy (Intuitive Picture)
-                      </h4>
+              {messages.length === 0 ? (
+                <div className="py-6 sm:py-10 space-y-8">
+                  <div className="text-center space-y-3">
+                    <div className="mx-auto h-14 w-14 rounded-2xl bg-gradient-to-br from-[#16865A] to-[#55C8FF] flex items-center justify-center text-3xl shadow-lg text-white">
+                      🧠
                     </div>
-                    <p className="text-xs leading-relaxed text-amber-950 dark:text-amber-100 font-normal">
-                      {msg.analogy}
+                    <h2 className="text-2xl sm:text-3xl font-black text-[#102B24] dark:text-white tracking-tight">
+                      What are we mastering today{profile?.name ? `, ${profile.name.split(" ")[0]}` : ""}?
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[#557267] dark:text-slate-400 max-w-xl mx-auto">
+                      Ask about algorithms, pointers, SQL indexing, OS deadlocks, ML models, system design, or paste broken code for step-by-step debugging.
                     </p>
                   </div>
-                )}
 
-                {/* 2. Visual Mental Model / Diagram (if present) */}
-                {msg.visualDiagram && (
-                  <div className="mb-3.5 p-3 rounded-xl bg-[#070C15] border border-cyan-500/20 text-slate-200 shadow-2xs">
-                    <div className="flex items-center justify-between mb-1.5 text-[11px] text-cyan-400 font-mono font-bold">
-                      <span>📊 Visual Mental Model</span>
-                      <span className="text-slate-500">ASCII Architecture</span>
-                    </div>
-                    <pre className="text-xs font-mono overflow-x-auto text-emerald-300 leading-5">
-                      {msg.visualDiagram}
-                    </pre>
-                  </div>
-                )}
-
-                {/* 3. Main Explanation Markdown Content */}
-                <div className="text-sm leading-relaxed space-y-2">
-                  <ReactMarkdown
-                    components={{
-                      h1: ({ children }) => <h1 className="mb-2 mt-3 text-lg font-bold first:mt-0 text-slate-900 dark:text-white">{children}</h1>,
-                      h2: ({ children }) => <h2 className="mb-2 mt-3 text-base font-bold first:mt-0 text-slate-900 dark:text-white">{children}</h2>,
-                      h3: ({ children }) => <h3 className="mb-1.5 mt-2.5 text-sm font-bold first:mt-0 text-emerald-600 dark:text-emerald-400">{children}</h3>,
-                      h4: ({ children }) => <h4 className="mb-1 mt-2 text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">{children}</h4>,
-                      p: ({ children }) => <p className="mb-2.5 last:mb-0 text-slate-800 dark:text-slate-200">{children}</p>,
-                      ul: ({ children }) => <ul className="mb-2.5 list-disc space-y-1 pl-5 last:mb-0 text-slate-800 dark:text-slate-200">{children}</ul>,
-                      ol: ({ children }) => <ol className="mb-2.5 list-decimal space-y-1 pl-5 last:mb-0 text-slate-800 dark:text-slate-200">{children}</ol>,
-                      li: ({ children }) => <li className="pl-1">{children}</li>,
-                      blockquote: ({ children }) => (
-                        <blockquote className="my-2.5 border-l-4 border-emerald-500 bg-emerald-500/10 p-2.5 rounded-r-lg text-slate-700 dark:text-slate-300 italic">
-                          {children}
-                        </blockquote>
-                      ),
-                      pre: ({ children }) => (
-                        <pre className="my-3 overflow-x-auto rounded-xl bg-[#070C15] p-3.5 text-xs text-emerald-300 font-mono border border-slate-800">
-                          {children}
-                        </pre>
-                      ),
-                      code: ({ className, children, ...props }) => (
-                        <code
-                          className={className ? "font-mono text-emerald-300" : "rounded bg-slate-200 dark:bg-white/10 px-1 py-0.5 font-mono text-[0.88em] text-emerald-700 dark:text-emerald-300"}
-                          {...props}
-                        >
-                          {children}
-                        </code>
-                      ),
-                      table: ({ children }) => (
-                        <div className="overflow-x-auto my-3">
-                          <table className="min-w-full text-xs border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] rounded-lg">
-                            {children}
-                          </table>
-                        </div>
-                      ),
-                      th: ({ children }) => <th className="border border-slate-300 dark:border-white/10 bg-slate-100 dark:bg-white/5 p-2 font-bold text-left text-slate-900 dark:text-white">{children}</th>,
-                      td: ({ children }) => <td className="border border-slate-300 dark:border-white/10 p-2 text-slate-800 dark:text-slate-200">{children}</td>,
-                      a: ({ children, href }) => {
-                        if (href && href.startsWith("/")) {
-                          return (
-                            <Link href={href} className="text-emerald-600 dark:text-emerald-400 font-bold underline hover:text-emerald-500 inline-flex items-center gap-1">
-                              {children}
-                            </Link>
-                          );
-                        }
-                        return (
-                          <a href={href} target="_blank" rel="noreferrer" className="text-emerald-600 dark:text-emerald-400 underline font-semibold hover:text-emerald-500">
-                            {children}
-                          </a>
-                        );
-                      },
-                    }}
-                  >
-                    {msg.text}
-                  </ReactMarkdown>
-                </div>
-
-                {/* 4. Interactive Code Snippet Card with One-Click Terminal Practice */}
-                {msg.codeSnippet && (
-                  <div className="mt-3.5 rounded-xl border border-slate-800 bg-[#070C15] overflow-hidden shadow-sm">
-                    <div className="bg-slate-900/90 px-3.5 py-2 flex items-center justify-between text-xs text-slate-300 border-b border-slate-800">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-emerald-400 font-bold">
-                          {msg.codeSnippet.title || "Interactive Code Sandbox"}
-                        </span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 uppercase font-mono">
-                          {msg.codeSnippet.lang}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
+                  {/* Persona Quick Selector */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {(Object.entries(PERSONA_CONFIGS) as Array<[MentorPersona, (typeof PERSONA_CONFIGS)[MentorPersona]]>).map(
+                      ([key, cfg]) => (
                         <button
-                          onClick={() => handleCopyCode(msg.id, msg.codeSnippet!.code)}
-                          className="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+                          key={key}
+                          type="button"
+                          onClick={() => setPersona(key)}
+                          className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
+                            persona === key
+                              ? "border-[#16865A] bg-emerald-50/80 dark:bg-emerald-950/40 shadow-xs"
+                              : "border-[#B9E4C9]/60 dark:border-white/10 bg-white/80 dark:bg-slate-900/60 hover:border-[#16865A]"
+                          }`}
                         >
-                          {copiedCodeId === msg.id ? "✓ Copied" : "Copy"}
+                          <span className="text-lg block">{cfg.icon}</span>
+                          <p className="text-xs font-extrabold text-[#102B24] dark:text-white mt-1">
+                            {cfg.name}
+                          </p>
+                          <p className="text-[10px] text-[#557267] dark:text-slate-400 mt-0.5 line-clamp-2">
+                            {cfg.desc}
+                          </p>
                         </button>
-                        <button
-                          onClick={() => handleOpenInTerminal(msg.codeSnippet!.code, msg.codeSnippet!.lang, msg.codeSnippet!.title)}
-                          className="flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#13C995] hover:bg-emerald-400 text-slate-950 font-bold text-[11px] shadow-sm transition cursor-pointer"
-                        >
-                          <span>▶ Practice in Terminal</span>
-                        </button>
-                      </div>
-                    </div>
-                    <pre className="p-3.5 text-xs font-mono text-emerald-300 overflow-x-auto leading-5">
-                      {msg.codeSnippet.code}
-                    </pre>
-                  </div>
-                )}
-
-                {/* 5. Interactive Multiple-Choice Quiz Box */}
-                {msg.quiz && (
-                  <div className="mt-4 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-slate-900 dark:text-slate-100 shadow-2xs">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-black uppercase tracking-wider text-emerald-900 dark:text-emerald-300 flex items-center gap-1.5">
-                        <span>🧠</span> Pop Quiz: Test Your Understanding
-                      </span>
-                      {msg.selectedQuizAnswer && (
-                        <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                          Answered
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs font-bold text-slate-900 dark:text-white mb-2.5">
-                      {msg.quiz.question}
-                    </p>
-                    <div className="space-y-1.5">
-                      {msg.quiz.options.map((opt, oIdx) => {
-                        const isSelected = msg.selectedQuizAnswer === opt;
-                        const isCorrect = opt === msg.quiz!.correct;
-                        const hasAnswered = Boolean(msg.selectedQuizAnswer);
-
-                        let btnStyle = "border-slate-200 dark:border-white/10 bg-white/80 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-slate-200";
-                        if (hasAnswered) {
-                          if (isCorrect) {
-                            btnStyle = "border-emerald-500 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-950 dark:text-emerald-200 font-bold";
-                          } else if (isSelected && !isCorrect) {
-                            btnStyle = "border-rose-400 bg-rose-50 dark:bg-rose-950/50 text-rose-900 dark:text-rose-200 line-through";
-                          } else {
-                            btnStyle = "border-slate-200/60 dark:border-white/5 bg-white/40 dark:bg-white/[0.02] opacity-60 text-slate-700 dark:text-slate-400";
-                          }
-                        }
-
-                        return (
-                          <button
-                            key={oIdx}
-                            disabled={hasAnswered}
-                            onClick={() => handleSelectQuizAnswer(msg.id, opt)}
-                            className={`w-full text-left p-2.5 rounded-lg border text-xs transition flex items-center justify-between gap-2 cursor-pointer ${btnStyle}`}
-                          >
-                            <span>{opt}</span>
-                            {hasAnswered && isCorrect && <span className="text-emerald-700 dark:text-emerald-400 font-bold">✓ Correct</span>}
-                            {hasAnswered && isSelected && !isCorrect && <span className="text-rose-600 dark:text-rose-400 font-bold">✗ Incorrect</span>}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {msg.selectedQuizAnswer && (
-                      <div className="mt-2.5 pt-2 border-t border-emerald-500/20 text-[11px] leading-relaxed text-slate-700 dark:text-slate-300">
-                        <strong className="text-emerald-900 dark:text-emerald-400">Explanation: </strong>
-                        {msg.quiz.explanation}
-                      </div>
+                      )
                     )}
                   </div>
-                )}
 
-                {/* 6. Linked Curriculum Lesson Button (if mapped) */}
-                {msg.lessonId && (
-                  <div className="mt-3.5 flex items-center justify-between p-2.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs">
-                    <div className="flex items-center gap-1.5">
-                      <span>📖</span>
-                      <span className="font-semibold text-emerald-950 dark:text-emerald-200">
-                        Related Lesson: <strong className="font-bold">{msg.lessonTitle || msg.lessonId}</strong>
-                      </span>
-                    </div>
-                    <Link
-                      href={`/lessons/${msg.lessonId}`}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-2xs transition"
-                    >
-                      Study Module →
-                    </Link>
-                  </div>
-                )}
-
-                {/* 7. Suggested Follow-Up Prompts */}
-                {msg.followUps && msg.followUps.length > 0 && (
-                  <div className="mt-3.5 pt-3 border-t border-slate-200/60 dark:border-white/10">
-                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 block mb-1.5 uppercase tracking-wider">
-                      Suggested Follow-Ups:
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {msg.followUps.map((fu, fIdx) => (
+                  {/* Suggested Engineering Prompts */}
+                  <div className="space-y-2.5">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-[#557267] dark:text-slate-400">
+                      Suggested Starting Prompts
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {SUGGESTED_PROMPTS.map((item) => (
                         <button
-                          key={fIdx}
-                          onClick={() => handleSend(fu)}
-                          className="text-[11px] px-2.5 py-1 rounded-full bg-white dark:bg-white/5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-slate-200 dark:border-white/10 hover:border-emerald-300 dark:hover:border-emerald-700 text-slate-700 dark:text-slate-300 hover:text-emerald-700 dark:hover:text-emerald-300 transition font-medium cursor-pointer"
+                          key={item.title}
+                          type="button"
+                          onClick={() => sendPrompt(item.prompt)}
+                          className="p-4 rounded-2xl bg-white/85 dark:bg-slate-900/75 border border-[#B9E4C9]/70 dark:border-white/10 hover:border-[#16865A] text-left transition shadow-2xs hover:shadow-sm cursor-pointer group"
                         >
-                          {fu}
+                          <span className="text-[10px] font-black uppercase text-[#16865A] dark:text-emerald-400">
+                            {item.category}
+                          </span>
+                          <p className="text-xs font-extrabold text-[#102B24] dark:text-white mt-1 group-hover:text-[#16865A] transition">
+                            {item.title} →
+                          </p>
+                          <p className="text-[11px] text-[#557267] dark:text-slate-400 mt-1 line-clamp-2">
+                            {item.prompt}
+                          </p>
                         </button>
                       ))}
                     </div>
                   </div>
+                </div>
+              ) : (
+                messages.map((msg, idx) => {
+                  const isStudent = msg.sender === "student";
+                  return (
+                    <div
+                      key={msg.id}
+                      className={`flex ${isStudent ? "justify-end" : "justify-start"}`}
+                    >
+                      <div
+                        className={`max-w-[92%] sm:max-w-[85%] rounded-3xl p-4 sm:p-5 ${
+                          isStudent
+                            ? "bg-[#16865A] text-white shadow-sm rounded-br-md"
+                            : "bg-white/95 dark:bg-slate-900/90 border border-[#B9E4C9]/70 dark:border-white/10 text-[#102B24] dark:text-slate-100 shadow-xs rounded-bl-md w-full"
+                        }`}
+                      >
+                        {isStudent ? (
+                          <p className="text-xs sm:text-sm whitespace-pre-wrap leading-relaxed">
+                            {msg.text}
+                          </p>
+                        ) : (
+                          <div className="space-y-3">
+                            <div className="flex items-center justify-between text-[10px] text-[#557267] dark:text-slate-400 border-b border-slate-100 dark:border-white/10 pb-2">
+                              <span className="font-bold uppercase tracking-wider">
+                                {PERSONA_CONFIGS[persona].icon} {msg.model || "CampusGrow Mentor"}
+                              </span>
+                              <span>{msg.timestamp}</span>
+                            </div>
+
+                            {msg.text ? (
+                              <div className="prose prose-sm dark:prose-invert max-w-none text-xs sm:text-sm leading-relaxed">
+                                <ReactMarkdown
+                                  components={{
+                                    code(props) {
+                                      const { className, children } = props;
+                                      const match = /language-(\w+)/.exec(className || "");
+                                      const raw = String(children).replace(/\n$/, "");
+                                      if (match || raw.includes("\n")) {
+                                        return (
+                                          <CodeBlockWithCopy
+                                            language={match?.[1] || "code"}
+                                            code={raw}
+                                          />
+                                        );
+                                      }
+                                      return (
+                                        <code className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-slate-800 text-[#0B7650] dark:text-emerald-300 font-mono text-xs">
+                                          {children}
+                                        </code>
+                                      );
+                                    },
+                                  }}
+                                >
+                                  {msg.text}
+                                </ReactMarkdown>
+                              </div>
+                            ) : (
+                              <div className="flex items-center gap-2 text-xs text-[#557267] dark:text-slate-400 py-2">
+                                <span className="h-2.5 w-2.5 rounded-full bg-[#16865A] animate-pulse" />
+                                <span>Thinking and structuring explanation...</span>
+                              </div>
+                            )}
+
+                            {/* Interactive Check Quiz if provided */}
+                            {msg.quiz && (
+                              <div className="mt-3 p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-[#B9E4C9] dark:border-emerald-800/50 space-y-2">
+                                <p className="text-xs font-extrabold text-[#0B7650] dark:text-emerald-300">
+                                  ⚡ Quick Concept Check: {msg.quiz.question}
+                                </p>
+                                <div className="grid grid-cols-1 gap-1.5">
+                                  {msg.quiz.options.map((opt) => {
+                                    const picked = msg.selectedQuizAnswer === opt;
+                                    const isCorrect = opt === msg.quiz?.correct;
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        onClick={() =>
+                                          setMessages((prev) =>
+                                            prev.map((m) =>
+                                              m.id === msg.id ? { ...m, selectedQuizAnswer: opt } : m
+                                            )
+                                          )
+                                        }
+                                        className={`px-3 py-2 rounded-xl text-left text-xs border transition cursor-pointer ${
+                                          msg.selectedQuizAnswer
+                                            ? isCorrect
+                                              ? "bg-emerald-100 dark:bg-emerald-900/60 border-emerald-500 font-bold"
+                                              : picked
+                                              ? "bg-rose-100 dark:bg-rose-900/60 border-rose-500"
+                                              : "bg-white/60 dark:bg-slate-800/40 border-slate-200 dark:border-white/10"
+                                            : "bg-white dark:bg-slate-800 border-slate-200 dark:border-white/10 hover:border-[#16865A]"
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {msg.selectedQuizAnswer && (
+                                  <p className="text-[11px] text-[#102B24] dark:text-slate-200 pt-1">
+                                    💡 {msg.quiz.explanation}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+
+                            {/* Follow-up suggestions */}
+                            {msg.followUps && msg.followUps.length > 0 && !isStreaming && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {msg.followUps.map((fq) => (
+                                  <button
+                                    key={fq}
+                                    type="button"
+                                    onClick={() => sendPrompt(fq)}
+                                    className="text-[11px] font-semibold px-3 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-[#E8F5E9] dark:hover:bg-emerald-950/60 text-[#102B24] dark:text-slate-200 border border-slate-200 dark:border-white/10 transition cursor-pointer"
+                                  >
+                                    {fq}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+
+                            {/* Action Row: Copy & Retry */}
+                            {msg.text && !isStreaming && (
+                              <div className="flex items-center gap-3 pt-2 border-t border-slate-100 dark:border-white/10 text-[11px] text-[#557267] dark:text-slate-400">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    navigator.clipboard.writeText(msg.text);
+                                    setCopiedMsgId(msg.id);
+                                    setTimeout(() => setCopiedMsgId(null), 1500);
+                                  }}
+                                  className="hover:text-[#16865A] font-semibold cursor-pointer"
+                                >
+                                  {copiedMsgId === msg.id ? "✓ Copied response" : "📋 Copy"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryMessage(idx)}
+                                  className="hover:text-[#16865A] font-semibold cursor-pointer"
+                                >
+                                  ↻ Regenerate
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={bottomRef} />
+            </div>
+          </div>
+
+          {/* ── Bottom Prompt Composer ── */}
+          <div className="p-3 sm:p-5 border-t border-[#B9E4C9]/50 dark:border-white/10 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xl">
+            <div className="max-w-3xl mx-auto space-y-2">
+              <div className="flex items-center justify-between px-1 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  {(["EXPLAIN", "DEBUG", "QUIZ", "CODE_REVIEW"] as MentorMode[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMode(m)}
+                      className={`px-2.5 py-0.5 rounded-full font-bold transition cursor-pointer ${
+                        mode === m
+                          ? "bg-[#16865A] text-white"
+                          : "bg-slate-100 dark:bg-slate-800 text-[#557267] dark:text-slate-400 hover:text-[#102B24]"
+                      }`}
+                    >
+                      {m.replace("_", " ")}
+                    </button>
+                  ))}
+                </div>
+                {creditBalance !== null && (
+                  <Link
+                    href="/subscription"
+                    className="text-[11px] font-bold text-[#557267] dark:text-slate-400 hover:text-[#16865A]"
+                  >
+                    {creditBalance} credits left
+                  </Link>
                 )}
               </div>
-            </div>
-          ))}
 
-          {/* Typing Indicator */}
-          {isTyping && (
-            <div className="flex items-start gap-2">
-              <div className="rounded-2xl rounded-bl-none border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0B1220]/80 backdrop-blur-md p-4 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
-                <span className="animate-spin text-sm text-[#13C995]">⚡</span>
-                <span className="font-medium">Mentor is analyzing and generating step-by-step guidance...</span>
-                <div className="flex gap-1 ml-1">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#13C995] animate-bounce" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#13C995] animate-bounce [animation-delay:0.2s]" />
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#13C995] animate-bounce [animation-delay:0.4s]" />
-                </div>
+              <div className="flex items-end gap-2 rounded-2xl border-2 border-[#B9E4C9] dark:border-white/15 bg-white dark:bg-slate-900 p-2.5 shadow-sm focus-within:border-[#16865A] transition">
+                <textarea
+                  ref={textareaRef}
+                  rows={2}
+                  value={input}
+                  onChange={(e) => {
+                    setInput(e.target.value);
+                    e.target.style.height = "auto";
+                    e.target.style.height = `${Math.min(e.target.scrollHeight, 180)}px`;
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      sendPrompt(input);
+                    }
+                  }}
+                  placeholder="Ask anything in CS, paste buggy code, or ask about your current lesson (Enter to send)..."
+                  className="flex-1 resize-none bg-transparent px-2 py-1 text-xs sm:text-sm text-[#102B24] dark:text-white placeholder-slate-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => sendPrompt(input)}
+                  disabled={isStreaming || !input.trim()}
+                  className="px-4 py-2.5 rounded-xl bg-[#16865A] hover:bg-[#0B7650] disabled:opacity-40 text-white text-xs font-extrabold transition cursor-pointer shrink-0"
+                >
+                  {isStreaming ? "Streaming..." : "Send ↑"}
+                </button>
               </div>
             </div>
-          )}
-
-          <div ref={chatBottomRef} />
+          </div>
         </div>
-
-        {/* Input Bar */}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="mt-3 flex items-center gap-2 shrink-0"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={`Ask ${PERSONA_CONFIGS[persona].name} any coding, system design, or interview doubt...`}
-            className="flex-1 rounded-2xl border border-slate-300 dark:border-white/10 bg-white/90 dark:bg-[#101B2D]/90 backdrop-blur-xl px-4 py-3 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#13C995] shadow-xs"
-          />
-
-          <button
-            type="submit"
-            disabled={!input.trim() || isTyping}
-            className="rounded-2xl bg-gradient-to-r from-[#13C995] to-[#55C8FF] hover:brightness-110 px-6 py-3 text-sm font-black text-slate-950 shadow-md shadow-emerald-500/20 transition active:scale-95 disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
-          >
-            <span>Send</span>
-            <span>→</span>
-          </button>
-        </form>
       </div>
-    </div>
     </AmbientBackground>
+  );
+}
+
+export default function MentorPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center">
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-emerald-500 border-t-transparent" />
+        </div>
+      }
+    >
+      <MentorWorkspaceInner />
+    </Suspense>
   );
 }

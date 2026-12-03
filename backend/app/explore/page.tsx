@@ -22,7 +22,6 @@ function ExploreContent() {
 
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [selectedDomain, setSelectedDomain] = useState(initialDomain);
-  const [selectedDifficulty, setSelectedDifficulty] = useState("ALL");
   const [selectedTech, setSelectedTech] = useState("ALL");
   const [selectedBranch, setSelectedBranch] = useState("ALL");
   const [studentBranch, setStudentBranch] = useState("CSE");
@@ -84,11 +83,6 @@ function ExploreContent() {
         return false;
       }
 
-      // Difficulty filter
-      if (selectedDifficulty !== "ALL" && course.difficulty !== selectedDifficulty) {
-        return false;
-      }
-
       // Technology filter
       if (selectedTech !== "ALL" && !course.technologies.some((t) => t.toLowerCase() === selectedTech.toLowerCase())) {
         return false;
@@ -120,7 +114,7 @@ function ExploreContent() {
 
       return true;
     });
-  }, [allCourses, selectedDomain, selectedDifficulty, selectedTech, selectedBranch, searchQuery]);
+  }, [allCourses, selectedDomain, selectedTech, selectedBranch, searchQuery]);
 
   // Recommended courses for user's branch
   const recommendedCourses = useMemo(() => {
@@ -134,7 +128,6 @@ function ExploreContent() {
   }, [allCourses]);
 
   const branches = ["ALL", "CSE", "IT", "CAI", "AID", "CSM", "CYS", "SE", "DS", "CSD", "IOT"];
-  const difficulties = ["ALL", "Beginner", "Intermediate", "Advanced"];
 
   return (
     <AmbientBackground intensity="catalog">
@@ -201,8 +194,8 @@ function ExploreContent() {
             )}
           </div>
 
-          {/* Filter Row 1: Branch & Difficulty Selectors */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+          {/* Filter Row 1: Branch & Technology Selectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
             <div>
               <label className="block text-[11px] font-black uppercase text-[#557267] mb-1">
                 Target CS Branch
@@ -215,23 +208,6 @@ function ExploreContent() {
                 {branches.map((b) => (
                   <option key={b} value={b}>
                     {b === "ALL" ? "All Engineering Branches" : `${b} Discipline`}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-black uppercase text-[#557267] mb-1">
-                Difficulty Level
-              </label>
-              <select
-                value={selectedDifficulty}
-                onChange={(e) => setSelectedDifficulty(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl text-xs font-bold bg-white border border-[#B9E4C9] text-[#102B24] focus:outline-none focus:ring-2 focus:ring-[#16865A]"
-              >
-                {difficulties.map((d) => (
-                  <option key={d} value={d}>
-                    {d === "ALL" ? "All Difficulty Levels" : d}
                   </option>
                 ))}
               </select>
@@ -370,11 +346,10 @@ function ExploreContent() {
               </p>
             </div>
 
-            {(selectedDomain !== "ALL" || selectedDifficulty !== "ALL" || selectedTech !== "ALL" || searchQuery) && (
+            {(selectedDomain !== "ALL" || selectedTech !== "ALL" || searchQuery) && (
               <button
                 onClick={() => {
                   setSelectedDomain("ALL");
-                  setSelectedDifficulty("ALL");
                   setSelectedTech("ALL");
                   setSelectedBranch("ALL");
                   setSearchQuery("");
@@ -396,7 +371,6 @@ function ExploreContent() {
               <button
                 onClick={() => {
                   setSelectedDomain("ALL");
-                  setSelectedDifficulty("ALL");
                   setSelectedTech("ALL");
                   setSearchQuery("");
                 }}
@@ -433,7 +407,7 @@ function ExploreContent() {
               <div>
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-xs font-black uppercase px-2.5 py-0.5 rounded-full bg-[#E8F5E9] text-[#16865A] border border-[#B9E4C9]">
-                    {previewCourse.difficulty}
+                    {previewCourse.modules.length} Modules
                   </span>
                   <span className="text-xs font-bold text-[#557267]">
                     ⏱️ {previewCourse.duration || `${previewCourse.durationHours || 40} Hours`}
@@ -579,7 +553,7 @@ function CourseCard({ course, compact = false, onPreview }: CourseCardProps) {
           {/* Badges on image */}
           <div className="absolute top-3 left-3 flex items-center gap-1.5">
             <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-white/95 text-[#0B7650] shadow-xs">
-              {course.difficulty}
+              {course.modules.length} Modules
             </span>
             {course.featured && (
               <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-md bg-amber-500 text-white shadow-xs">

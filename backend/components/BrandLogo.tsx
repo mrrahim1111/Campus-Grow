@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 interface BrandLogoProps {
   badge?: string;
@@ -9,27 +9,33 @@ interface BrandLogoProps {
   compactOnMobile?: boolean;
   subtitle?: string;
   size?: "default" | "large";
+  href?: string;
 }
 
 export default function BrandLogo({
-  badge,
   className = "",
   compactOnMobile = false,
   subtitle = "Grow Beyond the Classroom.",
   size = "default",
+  href,
 }: BrandLogoProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const isLarge = size === "large";
+
+  // Inside authenticated app routes, BrandLogo returns to /dashboard (never marketing /)
+  const targetHref =
+    href ??
+    (pathname === "/" || pathname.startsWith("/login") ? "/" : "/dashboard");
 
   return (
     <div
-      onClick={() => router.push("/")}
+      onClick={() => router.push(targetHref)}
       className={`inline-flex items-center ${compactOnMobile ? "gap-2 sm:gap-3" : "gap-3"} cursor-pointer group select-none ${className}`}
       title="CampusGrow — Grow Beyond the Classroom"
     >
-      {/* Stable Logo Icon */}
       <div
-        className={`relative shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 bg-emerald-50/80 shadow-xs group-hover:scale-105 transition-transform duration-200 flex items-center justify-center ${
+        className={`relative shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-950/60 shadow-xs group-hover:scale-105 transition-transform duration-200 flex items-center justify-center ${
           isLarge ? "h-14 w-14" : compactOnMobile ? "h-8 w-8 sm:h-10 sm:w-10" : "h-10 w-10"
         }`}
       >
@@ -42,7 +48,6 @@ export default function BrandLogo({
         />
       </div>
 
-      {/* Stable Brand Text & Tagline */}
       <div className="flex flex-col justify-center shrink-0 leading-none">
         <div className="flex items-center gap-1.5 leading-none">
           <span

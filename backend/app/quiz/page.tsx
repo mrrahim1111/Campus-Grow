@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { quizTopics, QuizTopic, QuizQuestion } from "@/data/quizData";
+import { buildTenToFifteenQuestions } from "@/lib/lessonQuestionAugmenter";
 import PaywallGate from "@/components/PaywallGate";
 
 type Screen = "home" | "quiz" | "result";
@@ -18,8 +19,8 @@ export default function QuizPage() {
   const [answered, setAnswered] = useState(false);
   const [score, setScore] = useState(0);
   const [answers, setAnswers] = useState<(number | null)[]>([]);
-  const [selectedLevelFilter, setSelectedLevelFilter] = useState<string>("All");
-  const [questionCountLimit, setQuestionCountLimit] = useState<number>(5);
+  const [selectedFocusFilter, setSelectedFocusFilter] = useState<string>("All");
+  const [questionCountLimit, setQuestionCountLimit] = useState<number>(10);
   const [savedStars, setSavedStars] = useState<Record<string, number>>({});
 
   useEffect(() => {
@@ -37,32 +38,36 @@ export default function QuizPage() {
     }
   }, []);
 
-  const levelColor: Record<string, string> = {
-    Easy: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/40",
-    Beginner: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800/40",
-    Medium: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800/40",
-    Intermediate: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-300 dark:border-amber-800/40",
-    Hard: "bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border-red-300 dark:border-red-800/40",
-    Advanced: "bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300 border-red-300 dark:border-red-800/40",
-    Extreme: "bg-purple-100 text-purple-800 dark:bg-purple-950/70 dark:text-purple-300 border-purple-400 dark:border-purple-700/60 animate-pulse",
-  };
-
   const filteredTopics = useMemo(() => {
-    if (selectedLevelFilter === "All") return quizTopics;
+    if (selectedFocusFilter === "All") return quizTopics;
     return quizTopics.filter((t) => {
-      if (selectedLevelFilter === "Easy") return t.difficulty === "Easy" || t.difficulty === "Beginner";
-      if (selectedLevelFilter === "Medium") return t.difficulty === "Medium" || t.difficulty === "Intermediate";
-      if (selectedLevelFilter === "Hard") return t.difficulty === "Hard" || t.difficulty === "Advanced";
-      if (selectedLevelFilter === "Extreme") return t.difficulty === "Extreme";
+      const hay = `${t.id} ${t.title} ${t.description}`.toLowerCase();
+      if (selectedFocusFilter === "Languages") return hay.includes("c ") || hay.includes("python") || hay.includes("pointer") || hay.includes("oop");
+      if (selectedFocusFilter === "Systems") return hay.includes("os") || hay.includes("network") || hay.includes("distributed") || hay.includes("kernel") || hay.includes("sql");
+      if (selectedFocusFilter === "Algorithms") return hay.includes("dsa") || hay.includes("graph") || hay.includes("algorithm") || hay.includes("tree") || hay.includes("dynamic");
       return true;
     });
-  }, [selectedLevelFilter]);
+  }, [selectedFocusFilter]);
 
   function startQuiz(topic: QuizTopic, limit?: number) {
     setSelectedTopic(topic);
-    const count = limit || questionCountLimit;
-    const questionsToUse = count >= topic.questions.length ? topic.questions : topic.questions.slice(0, count);
-    setActiveQuestions(questionsToUse);
+    const targetCount = Math.max(10, Math.min(15, limit || questionCountLimit));
+    const baseConverted = topic.questions.map((q) => ({
+      question: q.question,
+      options: q.options,
+      correctAnswer: q.options[q.correct],
+      explanation: q.explanation,
+    }));
+    const normalized = buildTenToFifteenQuestions(topic.id, topic.title, baseConverted, targetCount);
+    const expandedQuestions: QuizQuestion[] = normalized.map((nq, idx) => ({
+      id: String(idx + 1),
+      question: nq.question,
+      options: nq.options,
+      correct: Math.max(0, nq.options.indexOf(nq.correctAnswer)),
+      explanation: nq.explanation,
+      codeSnippet: topic.questions[idx]?.codeSnippet,
+    }));
+    setActiveQuestions(expandedQuestions);
     setCurrentQ(0);
     setSelectedOption(null);
     setAnswered(false);
@@ -168,26 +173,25 @@ export default function QuizPage() {
                     📝 Quiz Center (Easy to Extreme)
                   </h1>
                   <p className="mt-2 text-base text-gray-600 dark:text-gray-400 max-w-2xl">
-                    Challenge yourself across 4 rigorous tiers from Easy fundamentals to Extreme kernel & distributed systems. Earn up to 5 stars ⭐ based on your accuracy!
+                    Test your engineering intuition across 10–15 curated domain scenarios, trace challenges, and systems questions. Earn up to 5 stars ⭐ based on accuracy!
                   </p>
                 </div>
               </div>
 
-              {/* Difficulty Level Tabs */}
+              {/* Domain Focus Tabs */}
               <div className="mt-8 flex flex-wrap items-center gap-2 border-b border-gray-200 dark:border-purple-500/20 pb-4">
-                <span className="text-xs font-bold uppercase text-gray-400 mr-2">Level:</span>
+                <span className="text-xs font-bold uppercase text-gray-400 mr-2">Focus Area:</span>
                 {[
-                  { id: "All", label: "All Tiers", badge: `${quizTopics.length}` },
-                  { id: "Easy", label: "🟢 Easy", badge: "Foundations" },
-                  { id: "Medium", label: "🟡 Medium", badge: "Core CS" },
-                  { id: "Hard", label: "🔴 Hard", badge: "Advanced Systems" },
-                  { id: "Extreme", label: "⚡ Extreme", badge: "Kernel & Distributed" },
+                  { id: "All", label: "All Topics", badge: `${quizTopics.length}` },
+                  { id: "Languages", label: "Languages & OOP", badge: "Core Syntax" },
+                  { id: "Algorithms", label: "Algorithms & DSA", badge: "Problem Solving" },
+                  { id: "Systems", label: "Systems & Databases", badge: "Architecture" },
                 ].map((tier) => (
                   <button
                     key={tier.id}
-                    onClick={() => setSelectedLevelFilter(tier.id)}
+                    onClick={() => setSelectedFocusFilter(tier.id)}
                     className={`rounded-xl px-4 py-2 text-xs font-bold transition flex items-center gap-1.5 ${
-                      selectedLevelFilter === tier.id
+                      selectedFocusFilter === tier.id
                         ? "bg-purple-600 text-white shadow-md shadow-purple-500/20"
                         : "bg-gray-100 dark:bg-[#16122b] text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-purple-900/30"
                     }`}
@@ -220,16 +224,10 @@ export default function QuizPage() {
                                 {topic.title}
                               </h2>
                               <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                                {topic.questions.length} Questions Pool
+                                10–15 Question Assessment Suite
                               </p>
                             </div>
                           </div>
-
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold border ${levelColor[topic.difficulty]}`}
-                          >
-                            {topic.difficulty}
-                          </span>
                         </div>
 
                         <p className="mt-3 text-xs leading-5 text-gray-600 dark:text-gray-400">
@@ -257,16 +255,16 @@ export default function QuizPage() {
                       {/* Start buttons */}
                       <div className="mt-6 flex items-center gap-2 pt-4 border-t border-gray-100 dark:border-purple-500/15">
                         <button
-                          onClick={() => startQuiz(topic, 5)}
+                          onClick={() => startQuiz(topic, 10)}
                           className="flex-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white py-2 text-xs font-bold transition shadow-md shadow-purple-500/20 text-center"
                         >
-                          Quick 5 Qs →
+                          Start 10 Questions →
                         </button>
                         <button
-                          onClick={() => startQuiz(topic, topic.questions.length)}
+                          onClick={() => startQuiz(topic, 15)}
                           className="rounded-xl border border-gray-300 dark:border-purple-500/30 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-purple-900/30 py-2 px-3 text-xs font-bold transition"
                         >
-                          All ({topic.questions.length})
+                          Extended (15)
                         </button>
                       </div>
                     </div>
@@ -279,7 +277,7 @@ export default function QuizPage() {
           {/* SCREEN 2: ACTIVE QUIZ QUESTION */}
           {screen === "quiz" && question && (
             <div className="space-y-6">
-              {/* Progress and Level Bar */}
+              {/* Progress and Focus Bar */}
               <div className="flex items-center justify-between">
                 <button
                   onClick={restart}
@@ -289,10 +287,8 @@ export default function QuizPage() {
                 </button>
 
                 <div className="flex items-center gap-3">
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold border ${levelColor[selectedTopic?.difficulty || "Medium"]}`}
-                  >
-                    {selectedTopic?.difficulty} Tier
+                  <span className="rounded-full px-3 py-1 text-xs font-bold border bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-700/40">
+                    {selectedTopic?.title}
                   </span>
                   <span className="text-xs font-bold text-purple-600 dark:text-purple-400">
                     Question {currentQ + 1} of {total}

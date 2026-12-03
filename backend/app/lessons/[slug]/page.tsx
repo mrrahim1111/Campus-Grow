@@ -14,6 +14,7 @@ import CodeTerminal from "@/components/CodeTerminal";
 import LessonAiResources from "@/components/LessonAiResources";
 import DetailedLessonGuideView from "@/components/DetailedLessonGuideView";
 import { getLessonQuiz, getLessonPractice, LessonQuizQuestion } from "@/data/lessonQuizzes";
+import { buildTenToFifteenQuestions } from "@/lib/lessonQuestionAugmenter";
 import { recordLessonStarted, recordLessonCompleted } from "@/lib/progress";
 import AmbientBackground from "@/components/AmbientBackground";
 
@@ -151,20 +152,19 @@ export default function DynamicLessonPage() {
     }
   }, [slug, resolved, lessonId, lessonTitle]);
 
-  // Normalize Quiz Questions depending on Hub vs Curriculum
+  // Normalize Quiz Questions depending on Hub vs Curriculum (10-15 meaningful domain questions)
   const quizList: LessonQuizQuestion[] = useMemo(() => {
     if (!resolved) return [];
 
     if (resolved.type === "hub" && resolved.lesson.mcqQuestions?.length > 0) {
-      return resolved.lesson.mcqQuestions.map((q, idx) => ({
+      const baseHubQuestions = resolved.lesson.mcqQuestions.map((q, idx) => ({
         id: idx + 1,
         question: q.question,
         options: q.options,
         correctAnswer: q.options[q.correctIndex],
         explanation: q.explanation,
-        difficulty: (idx === 0 ? "Easy" : idx < 3 ? "Medium" : "Hard") as any,
-        difficultyBadge: idx === 0 ? "Easy Concept" : idx < 3 ? "Medium Traversal" : "Hard Scalability",
       }));
+      return buildTenToFifteenQuestions(lessonId, lessonTitle, baseHubQuestions, 12);
     }
 
     return getLessonQuiz(lessonId, lessonTitle);
@@ -218,7 +218,7 @@ export default function DynamicLessonPage() {
   ).length;
   const answeredCount = Object.keys(showResults).length;
   const quizScorePercent = quizList.length > 0 ? Math.round((correctCount / quizList.length) * 100) : 0;
-  const isMasteryAchieved = quizScorePercent >= 80 || assignmentSubmitted;
+  const isMasteryAchieved = quizScorePercent >= 70 || assignmentSubmitted;
 
   const handleSelectAnswer = (qIdx: number, option: string) => {
     if (showResults[qIdx]) return;
@@ -232,7 +232,7 @@ export default function DynamicLessonPage() {
 
   const handleMarkComplete = () => {
     if (!isMasteryAchieved && !completed) {
-      alert("Rigorous Completion Requirement: Please score at least 80% on the Knowledge Assessment Quiz (4/5) or submit the practical assignment before marking this lesson complete.");
+      alert(`Please score at least 70% on the ${quizList.length}-question Mastery Assessment or submit the practical assignment before saving completion.`);
       return;
     }
 
@@ -397,9 +397,6 @@ export default function DynamicLessonPage() {
               </span>
               <span className="rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-bold px-3 py-1">
                 ⏱️ {resolved.lesson.duration}
-              </span>
-              <span className="rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold px-3 py-1">
-                {resolved.lesson.difficulty}
               </span>
               {completed && (
                 <span className="rounded-full bg-emerald-500 text-white font-black px-3 py-1 shadow-2xs">
@@ -594,7 +591,7 @@ export default function DynamicLessonPage() {
                     <span>Knowledge Assessment Check</span>
                   </h2>
                   <p className="text-xs text-[#557267] mt-0.5">
-                    Rigorous completion rule: Pass with at least 80% (4 of 5 correct) to unlock verified completion.
+                    Mastery rule: Score at least 70% across the {quizList.length} questions (or submit the lab) to record verified completion. Completed lessons stay permanently open for revision.
                   </p>
                 </div>
 
@@ -607,7 +604,7 @@ export default function DynamicLessonPage() {
               </div>
 
               {/* Stepper Navigation */}
-              <div className="grid grid-cols-5 gap-2">
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
                 {quizList.map((q, idx) => {
                   const isCurrent = activeQuestionIdx === idx;
                   const isChecked = showResults[idx];
@@ -623,11 +620,11 @@ export default function DynamicLessonPage() {
                     <button
                       key={idx}
                       onClick={() => setActiveQuestionIdx(idx)}
-                      className={`p-2.5 rounded-2xl border text-center transition cursor-pointer ${style}`}
+                      className={`p-2 rounded-2xl border text-center transition cursor-pointer ${style}`}
                     >
                       <span className="text-xs font-black block">Q{idx + 1}</span>
-                      <span className="text-[10px] hidden sm:block opacity-80 uppercase">
-                        {q.difficulty}
+                      <span className="text-[9px] hidden sm:block opacity-80 truncate max-w-full">
+                        {q.questionType.split(" ")[0]}
                       </span>
                     </button>
                   );
@@ -636,13 +633,27 @@ export default function DynamicLessonPage() {
 
               {/* Current Question */}
               <div className="rounded-2xl bg-[#F4FBF6] border border-[#B9E4C9] p-6 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-black uppercase px-2.5 py-0.5 rounded-full bg-white text-[#0B7650] border border-[#B9E4C9]">
-                    {currentQ.difficultyBadge}
+                    {currentQ.questionType}
                   </span>
-                  <span className="text-xs font-bold text-[#557267]">
-                    Question {activeQuestionIdx + 1} of {quizList.length}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    {answeredCount > 0 && (
+                      <button
+                        onClick={() => {
+                          setAnswers({});
+                          setShowResults({});
+                          setActiveQuestionIdx(0);
+                        }}
+                        className="text-[11px] font-bold px-2.5 py-0.5 rounded-lg border border-[#B9E4C9] bg-white text-[#102B24] hover:bg-[#E8F5E9] transition cursor-pointer"
+                      >
+                        Retry Quiz
+                      </button>
+                    )}
+                    <span className="text-xs font-bold text-[#557267]">
+                      Question {activeQuestionIdx + 1} of {quizList.length}
+                    </span>
+                  </div>
                 </div>
 
                 <h3 className="text-base sm:text-lg font-black text-[#102B24] leading-relaxed">
@@ -796,21 +807,29 @@ export default function DynamicLessonPage() {
           <section className="rounded-3xl bg-white border border-[#B9E4C9] p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div>
               <h4 className="font-black text-[#102B24] text-base">
-                Ready to Lock &amp; Verify Lesson Completion?
+                {completed ? "✓ Lesson Completed & Open for Revision" : "Save Lesson Completion to Your Progress?"}
               </h4>
               <p className="text-xs text-[#557267] mt-0.5">
-                {isMasteryAchieved
-                  ? "✓ Rigorous completion criteria satisfied (MCQ score ≥ 80% or assignment verified)."
-                  : `⚠️ Requires score ≥ 80% on MCQ Quiz (${correctCount}/${quizList.length} currently) or assignment submission.`}
+                {completed
+                  ? "This lesson is marked complete in your curriculum. Revisit notes, code terminal, and quiz questions anytime to revise."
+                  : isMasteryAchieved
+                  ? "✓ Mastery threshold satisfied (MCQ score ≥ 70% or practical assignment submitted)."
+                  : `Score ≥ 70% on the ${quizList.length}-question quiz (${correctCount}/${quizList.length} currently) or submit the practical lab to mark complete.`}
               </p>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Link
-                href="/mentor"
+                href={`/mentor?lesson=${encodeURIComponent(lessonId)}&topic=${encodeURIComponent(lessonTitle)}&lang=${encodeURIComponent(terminalConfig.language)}`}
                 className="px-4 py-2.5 rounded-xl border border-[#B9E4C9] bg-white text-xs font-bold text-[#102B24] hover:bg-[#E8F5E9] transition"
               >
                 🤖 Ask AI Mentor
+              </Link>
+              <Link
+                href={`/project-hub?prompt=${encodeURIComponent(`Build a practical project applying ${lessonTitle} in ${terminalConfig.language}`)}`}
+                className="px-4 py-2.5 rounded-xl border border-[#B9E4C9] bg-[#F4FBF6] text-xs font-bold text-[#0B7650] hover:bg-[#E8F5E9] transition"
+              >
+                🚀 Practice in Project Hub
               </Link>
 
               <button
@@ -828,7 +847,7 @@ export default function DynamicLessonPage() {
                   ? "✓ Verified Complete"
                   : isMasteryAchieved
                   ? "Mark Lesson Complete ✓"
-                  : "Locked (80% Quiz Required)"}
+                  : "Pass Quiz (≥70%) to Complete"}
               </button>
             </div>
           </section>

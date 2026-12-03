@@ -88,10 +88,10 @@ export const FEATURE_CONFIG: Record<FeatureKey, FeatureMeta> = {
   },
   "project-hub": {
     key: "project-hub",
-    title: "Project Hub (AI Studio)",
-    isFree: false,
-    tier: "Pro",
-    description: "Autonomous multi-file project scaffolding, architecture planning, and verification engine.",
-    badge: "PRO Only",
+    title: "Project Hub (Autonomous AI IDE)",
+    isFree: true,
+    tier: "Free",
+    description: "Autonomous multi-file IDE agent with server-side credit accounting (Free starter credits + Pro 600 credits).",
+    badge: "Credit Gated",
   },
 };

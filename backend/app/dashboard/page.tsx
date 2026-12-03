@@ -198,6 +198,8 @@ export default function DashboardPage() {
   );
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [selectedFeatureForUpgrade, setSelectedFeatureForUpgrade] = useState("CampusGrow Pro");
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
+  const [creditPlan, setCreditPlan] = useState<string>("free");
 
   // Progress state
   const [dailyLogs, setDailyLogs] = useState<DailyProgressLog[]>([]);
@@ -291,6 +293,18 @@ export default function DashboardPage() {
     } catch {
       // ignore
     }
+
+    fetch("/api/credits", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.wallet) {
+          setCreditBalance(data.wallet.balance);
+          setCreditPlan(data.wallet.plan || "free");
+        }
+      })
+      .catch(() => {
+        // ignore telemetry load error
+      });
   }, []);
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -432,12 +446,95 @@ export default function DashboardPage() {
               </button>
 
               <Link
+                href="/subscription"
+                className="px-3.5 py-2 rounded-full bg-white hover:bg-emerald-50 text-xs font-bold text-[#102B24] border border-[#B9E4C9] transition flex items-center gap-1.5"
+                title="View credit balance, plan allocation, and usage history"
+              >
+                <span>⚡</span>
+                <span>{creditBalance !== null ? `${creditBalance} Credits` : "Credits"}</span>
+                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-[#0B7650] font-black">
+                  {creditPlan}
+                </span>
+              </Link>
+
+              <Link
                 href="/learning-hub"
                 className="px-3.5 py-2 rounded-full bg-[#F4FBF6] hover:bg-emerald-100 text-xs font-bold text-[#16865A] border border-[#B9E4C9] transition"
               >
                 Learning Hub →
               </Link>
             </div>
+          </div>
+
+          {/* ── 1B. INTERCONNECTED WORKSPACE SHORTCUTS ──────────────── */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <Link
+              href="/project-hub"
+              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-[#16865A] text-white flex items-center justify-center text-base shrink-0">
+                ⚡
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
+                  Project Hub IDE Agent →
+                </p>
+                <p className="text-[11px] text-[#557267] truncate">
+                  Autonomous multi-file builder &amp; sandbox
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/mentor"
+              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-base shrink-0">
+                🤖
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
+                  AI Engineering Mentor →
+                </p>
+                <p className="text-[11px] text-[#557267] truncate">
+                  Streaming guidance, traces &amp; interview prep
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/learning-hub"
+              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base shrink-0">
+                📚
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
+                  Engineering Learning Hub →
+                </p>
+                <p className="text-[11px] text-[#557267] truncate">
+                  Deep mastery guides &amp; 10–15 Q assessments
+                </p>
+              </div>
+            </Link>
+
+            <Link
+              href="/discover-role"
+              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
+            >
+              <div className="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center text-base shrink-0">
+                🧭
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
+                  Career Role Explorer →
+                </p>
+                <p className="text-[11px] text-[#557267] truncate">
+                  Roadmaps, internships &amp; skill alignments
+                </p>
+              </div>
+            </Link>
           </div>
 
           {/* ── 2. STATS ROW (4 Focused Metric Cards) ───────────────── */}
