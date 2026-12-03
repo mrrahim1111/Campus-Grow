@@ -72,18 +72,18 @@ export function getConfiguredModels(): AIModelDescriptor[] {
   if (hasGemini) {
     models.push(
       {
-        id: "gemini-2.0-flash",
+        id: "gemini-3.5-flash-lite",
         provider: "gemini",
-        label: "Gemini 2.0 Flash",
+        label: "Gemini 3.5 Flash-Lite",
         capabilityTier: "standard",
         supportsStreaming: true,
         configured: true,
         creditMultiplier: 1,
       },
       {
-        id: "gemini-1.5-pro",
+        id: "gemini-3-flash-preview",
         provider: "gemini",
-        label: "Gemini 1.5 Pro",
+        label: "Gemini 3 Flash",
         capabilityTier: "reasoning",
         supportsStreaming: true,
         configured: true,
@@ -180,7 +180,7 @@ async function callGemini(
   }));
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent?key=${encodeURIComponent(apiKey)}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -329,7 +329,7 @@ export async function* streamTextFromProvider(
     }));
 
     const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model.id}:streamGenerateContent?alt=sse&key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model.id}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
