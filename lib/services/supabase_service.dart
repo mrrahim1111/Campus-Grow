@@ -67,6 +67,14 @@ class SupabaseService {
     return response;
   }
 
+  Future<bool> signInWithOAuth(OAuthProvider provider) async {
+    return await client.auth.signInWithOAuth(
+      provider,
+      redirectTo: 'campusgrow://login-callback',
+      authScreenLaunchMode: LaunchMode.externalApplication,
+    );
+  }
+
   Future<void> signOut() async {
     try {
       await client.auth.signOut();

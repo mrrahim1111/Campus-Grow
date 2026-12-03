@@ -5,7 +5,14 @@ import '../../constants/app_colors.dart';
 import '../../constants/app_strings.dart';
 
 class CodeRunnerScreen extends StatefulWidget {
-  const CodeRunnerScreen({super.key});
+  final String? initialLanguage;
+  final String? initialCode;
+
+  const CodeRunnerScreen({
+    super.key,
+    this.initialLanguage,
+    this.initialCode,
+  });
 
   @override
   State<CodeRunnerScreen> createState() => _CodeRunnerScreenState();
@@ -74,7 +81,9 @@ topPerformers.forEach(p => console.log(" • " + p));
   @override
   void initState() {
     super.initState();
-    _codeController.text = _templates['c']!;
+    _selectedLanguage = widget.initialLanguage ?? 'c';
+    _codeController.text =
+        widget.initialCode ?? _templates[_selectedLanguage] ?? _templates['c']!;
   }
 
   void _onLanguageChange(String lang) {
@@ -221,7 +230,7 @@ topPerformers.forEach(p => console.log(" • " + p));
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A), // Modern VSCode slate dark
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.slate.shade800),
+                border: Border.all(color: const Color(0xFF1E293B)),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
@@ -252,7 +261,7 @@ topPerformers.forEach(p => console.log(" • " + p));
               decoration: BoxDecoration(
                 color: const Color(0xFF090D16),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.slate.shade900),
+                border: Border.all(color: const Color(0xFF0F172A)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

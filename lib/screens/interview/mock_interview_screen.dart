@@ -212,7 +212,7 @@ class _MockInterviewScreenState extends State<MockInterviewScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFF0F172A),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: Colors.slate.shade800),
+                border: Border.all(color: const Color(0xFF1E293B)),
               ),
               child: TextField(
                 controller: _answerController,

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../constants/app_colors.dart';
+import '../../data/curriculum_data.dart';
 import '../../services/supabase_service.dart';
+import '../compiler/code_runner_screen.dart';
 
 class LessonDetailScreen extends StatefulWidget {
   final String slug;
@@ -22,53 +24,22 @@ class LessonDetailScreen extends StatefulWidget {
 
 class _LessonDetailScreenState extends State<LessonDetailScreen> {
   bool _isCompleted = false;
+  late final CurriculumModule? _module;
 
-  final String _sampleMarkdown = '''
-# Memory Architecture in Systems Programming
+  @override
+  void initState() {
+    super.initState();
+    _module = CurriculumData.bySlug(widget.slug);
+    _loadCompletionStatus();
+  }
 
-In low-level systems and C development, understanding how the computer manages memory is essential for writing high-performance, bug-free applications.
-
-### 1. The Virtual Address Space
-When your operating system launches an executable process, it allocates a continuous virtual address space divided into four key segments:
-
-* **Text Segment:** Stores compiled machine instructions (read-only).
-* **Data & BSS:** Stores global and static variables.
-* **Stack:** Fast, automatic LIFO allocation for local variables and function call frames.
-* **Heap:** Dynamically allocated memory managed manually via pointers.
-
-```c
-#include <stdio.h>
-#include <stdlib.h>
-
-int main() {
-    // Stack allocation
-    int count = 10;
-    
-    // Heap dynamic allocation
-    int *buffer = (int*)malloc(count * sizeof(int));
-    
-    if (buffer == NULL) {
-        fprintf(stderr, "Allocation failed!\\n");
-        return 1;
+  Future<void> _loadCompletionStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final completed = prefs.getStringList('completed_lessons') ?? [];
+    if (mounted && completed.contains(widget.slug)) {
+      setState(() => _isCompleted = true);
     }
-    
-    for (int i = 0; i < count; i++) {
-        buffer[i] = i * 2;
-        printf("buffer[%d] = %d\\n", i, buffer[i]);
-    }
-    
-    // Always free dynamic memory
-    free(buffer);
-    buffer = NULL;
-    return 0;
-}
-```
-
-### 2. Common Pitfalls
-1. **Memory Leaks:** Failing to invoke `free()` when memory is no longer required.
-2. **Dangling Pointers:** Accessing memory after it has been freed.
-3. **Buffer Overflows:** Writing past allocated boundary limits.
-''';
+  }
 
   void _markAsDone() async {
     setState(() => _isCompleted = true);
@@ -87,8 +58,39 @@ int main() {
     }
   }
 
+  void _openInCloudIde() {
+    final code = _module?.codeSnippet ?? '';
+    final lang = _module?.language ?? 'c';
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CodeRunnerScreen(
+          initialLanguage: lang,
+          initialCode: code.isEmpty ? null : code,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final markdown = _module != null
+        ? '${_module!.markdownContent}\n\n### Interactive Code Lab\n\n```${_module!.language}\n${_module!.codeSnippet}\n```'
+        : '''
+# ${widget.title}
+
+Dive deep into core engineering concepts, architectural trade-offs, and hands-on coding exercises for **${widget.domain}**.
+
+```c
+#include <stdio.h>
+
+int main() {
+    printf("CampusGrow Engineering Lab Ready!\\n");
+    return 0;
+}
+```
+''';
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -96,17 +98,17 @@ int main() {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textDark, size: 20),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () => Navigator.pop(context, _isCompleted),
         ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.domain.toUpperCase(),
+              (_module?.trackTitle ?? widget.domain).toUpperCase(),
               style: const TextStyle(fontSize: 10, color: AppColors.textSecondary, fontWeight: FontWeight.bold),
             ),
             Text(
-              widget.title,
+              _module?.title ?? widget.title,
               style: const TextStyle(fontSize: 14, color: AppColors.textDark, fontWeight: FontWeight.bold),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -118,7 +120,7 @@ int main() {
         children: [
           Expanded(
             child: Markdown(
-              data: _sampleMarkdown,
+              data: markdown,
               selectable: true,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
               styleSheet: MarkdownStyleSheet(
@@ -147,10 +149,10 @@ int main() {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              border: Border(top: BorderSide(color: AppColors.border)),
+              border: const Border(top: BorderSide(color: AppColors.border)),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.04),
+                  color: Colors.black.withValues(alpha: 0.04),
                   blurRadius: 10,
                   offset: const Offset(0, -4),
                 ),
@@ -158,6 +160,18 @@ int main() {
             ),
             child: Row(
               children: [
+                OutlinedButton.icon(
+                  onPressed: _openInCloudIde,
+                  icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                  label: const Text('Run Code', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    side: const BorderSide(color: AppColors.primary),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                ),
+                const SizedBox(width: 10),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _isCompleted ? null : _markAsDone,
@@ -165,11 +179,11 @@ int main() {
                       backgroundColor: _isCompleted ? AppColors.success : AppColors.primary,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       elevation: 0,
                     ),
                     child: Text(
-                      _isCompleted ? '✓ Completed' : 'Mark as Complete & Next →',
+                      _isCompleted ? '✓ Completed' : 'Mark as Complete →',
                       style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                     ),
                   ),
