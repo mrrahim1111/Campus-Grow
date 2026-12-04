@@ -17,7 +17,7 @@ export default function UpgradeButton({
       href="/subscription"
       className={`${className} inline-flex items-center justify-center`}
     >
-      {children ?? "Upgrade & Credits"}
+      {children ?? "Upgrade & CG Points"}
     </Link>
   );
 }

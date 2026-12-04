@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
       if (!charge.ok) {
         return NextResponse.json(
           {
-            error: "Insufficient AI credits. Please review your plan or wait for renewal.",
+            error: "Insufficient CG Points. Please review your plan or wait for renewal.",
             code: "INSUFFICIENT_CREDITS",
             balance: charge.balance,
             required: charge.required,

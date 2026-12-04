@@ -22,6 +22,7 @@ const PROTECTED_ROUTES = [
   "/progress",
   "/settings",
   "/subscription",
+  "/reminders",
   "/career",
   "/discover-role",
   "/terminal",

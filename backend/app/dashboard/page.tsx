@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import UpgradeModal from "@/components/UpgradeModal";
 import AmbientBackground from "@/components/AmbientBackground";
+import StudentAvatar from "@/components/StudentAvatar";
+import CGPointsIcon from "@/components/CGPointsIcon";
 import {
   getDailyProgressLogs,
   getAllCompletedLessonsProgress,
@@ -69,8 +71,14 @@ export default function DashboardPage() {
   const [studentName, setStudentName] = useState("Learner");
   const [studentYear, setStudentYear] = useState("1st Year");
   const [studentBranch, setStudentBranch] = useState("CSE");
+  const [studentCollege, setStudentCollege] = useState("");
   const [studentGoal, setStudentGoal] = useState("Placement Prep");
   const [studentInterests, setStudentInterests] = useState<string[]>([]);
+  const [nextReminder, setNextReminder] = useState<{
+    title: string;
+    subject: string;
+    displayLabel: string;
+  } | null>(null);
 
   // Telemetry & Loading states
   const [mounted, setMounted] = useState(false);
@@ -134,6 +142,7 @@ export default function DashboardPage() {
         if (parsed.name?.trim()) setStudentName(parsed.name.trim());
         if (parsed.year?.trim()) setStudentYear(parsed.year.trim());
         if (parsed.branch?.trim()) setStudentBranch(parsed.branch.trim().toUpperCase());
+        if (parsed.college?.trim()) setStudentCollege(parsed.college.trim());
         if (parsed.goal?.trim()) setStudentGoal(parsed.goal.trim());
         if (Array.isArray(parsed.interests)) setStudentInterests(parsed.interests);
       }
@@ -188,6 +197,22 @@ export default function DashboardPage() {
       })
       .finally(() => setCreditsLoading(false));
 
+    // Load upcoming study reminder
+    fetch("/api/reminders", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.nextUpcoming?.reminder) {
+          setNextReminder({
+            title: data.nextUpcoming.reminder.title,
+            subject: data.nextUpcoming.reminder.subject,
+            displayLabel: data.nextUpcoming.displayLabel,
+          });
+        }
+      })
+      .catch(() => {
+        // Ignore unauthenticated/unavailable reminders
+      });
+
     // Load real Project Hub saved projects
     fetch("/api/project-hub/projects", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -214,6 +239,7 @@ export default function DashboardPage() {
     studentName;
   const effectiveBranch = profile?.branch?.trim().toUpperCase() || studentBranch;
   const effectiveYear = profile?.year?.trim() || studentYear;
+  const effectiveCollege = profile?.college_name?.trim() || studentCollege;
 
   // Derived real metrics & recommendations
   const continueState = useMemo(
@@ -379,14 +405,24 @@ export default function DashboardPage() {
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#16865A] dark:text-[#13C995]">
               {effectiveBranch} Engineering · {effectiveYear}
+              {effectiveCollege ? ` · ${effectiveCollege}` : ""}
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F1E28] dark:text-white">
-              {authLoading && !mounted ? (
-                <span className="inline-block h-8 w-56 rounded-lg bg-slate-200/70 dark:bg-white/10 animate-pulse" />
-              ) : (
-                `Welcome back, ${effectiveName}`
-              )}
-            </h1>
+            <div className="flex items-center gap-3.5">
+              <StudentAvatar
+                name={effectiveName}
+                avatarUrl={profile?.avatar_url}
+                avatarType={profile?.avatar_type}
+                sizeClass="h-12 w-12"
+                textClass="text-sm"
+              />
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F1E28] dark:text-white">
+                {authLoading && !mounted ? (
+                  <span className="inline-block h-8 w-56 rounded-lg bg-slate-200/70 dark:bg-white/10 animate-pulse" />
+                ) : (
+                  `Welcome back, ${effectiveName}`
+                )}
+              </h1>
+            </div>
             <p className="text-sm text-[#4B6370] dark:text-slate-400 max-w-xl">
               {continueState.mode === "continue"
                 ? `Active in ${continueState.subject} — pick up cleanly where you left off or review your progress.`
@@ -416,18 +452,33 @@ export default function DashboardPage() {
               >
                 Browse Curriculum →
               </Link>
+              <Link
+                href="/reminders"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/5 text-[#0F1E28] dark:text-slate-200 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 transition"
+              >
+                {nextReminder ? `⏰ ${nextReminder.displayLabel}` : "⏰ Study Reminders"}
+              </Link>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-start sm:self-end text-xs text-[#4B6370] dark:text-slate-400">
-            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
-              <span className="h-2 w-2 rounded-full bg-[#16865A] dark:bg-[#13C995]" />
-              <span className="font-medium text-[#0F1E28] dark:text-slate-200">
-                {overallStats.completedCount > 0
-                  ? `${overallStats.completedCount} completed`
-                  : "Fresh sprint"}
+          <div className="flex flex-col items-start sm:items-end gap-2 self-start sm:self-end text-xs text-[#4B6370] dark:text-slate-400">
+            <Link
+              href="/subscription"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 transition"
+            >
+              <CGPointsIcon className="w-3.5 h-3.5" />
+              <span className="font-semibold text-[#0F1E28] dark:text-slate-200 font-mono">
+                {creditBalance !== null ? `${creditBalance} CG Points` : "CG Points"}
               </span>
-            </span>
+            </Link>
+            {nextReminder && (
+              <Link
+                href="/reminders"
+                className="text-[11px] text-[#4B6370] dark:text-slate-400 hover:text-[#16865A] dark:hover:text-[#13C995] transition"
+              >
+                Next reminder: <strong className="font-medium text-[#0F1E28] dark:text-slate-200">{nextReminder.title}</strong>
+              </Link>
+            )}
           </div>
         </section>
 
@@ -605,7 +656,7 @@ export default function DashboardPage() {
               href="/subscription"
               className="text-xs font-medium text-[#16865A] dark:text-[#13C995] hover:underline"
             >
-              Manage credits →
+              Manage CG Points →
             </Link>
           </div>
 
@@ -633,11 +684,14 @@ export default function DashboardPage() {
                   {creditsLoading ? (
                     <span className="inline-block h-4 w-28 rounded bg-slate-200/70 dark:bg-white/10 animate-pulse" />
                   ) : creditBalance !== null ? (
-                    <span>
-                      <strong className="font-semibold text-[#0F1E28] dark:text-white font-mono">
-                        {creditBalance}
-                      </strong>{" "}
-                      credits remaining ({creditPlan.toUpperCase()})
+                    <span className="inline-flex items-center gap-1.5">
+                      <CGPointsIcon className="w-3.5 h-3.5" />
+                      <span>
+                        <strong className="font-semibold text-[#0F1E28] dark:text-white font-mono">
+                          {creditBalance}
+                        </strong>{" "}
+                        CG Points available ({creditPlan.toUpperCase()})
+                      </span>
                     </span>
                   ) : (
                     <span>Contextual tutoring ready</span>
@@ -687,11 +741,14 @@ export default function DashboardPage() {
                   {creditsLoading ? (
                     <span className="inline-block h-4 w-28 rounded bg-slate-200/70 dark:bg-white/10 animate-pulse" />
                   ) : creditBalance !== null ? (
-                    <span>
-                      <strong className="font-semibold text-[#0F1E28] dark:text-white font-mono">
-                        {creditBalance}
-                      </strong>{" "}
-                      credits remaining
+                    <span className="inline-flex items-center gap-1.5">
+                      <CGPointsIcon className="w-3.5 h-3.5" />
+                      <span>
+                        <strong className="font-semibold text-[#0F1E28] dark:text-white font-mono">
+                          {creditBalance}
+                        </strong>{" "}
+                        CG Points available
+                      </span>
                     </span>
                   ) : (
                     <span>Multi-file IDE &amp; sandbox</span>

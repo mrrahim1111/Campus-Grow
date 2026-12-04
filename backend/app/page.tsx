@@ -231,7 +231,7 @@ export default function CompanyLandingPage() {
                 CampusGrow
               </span>
               <span className="text-[10px] font-semibold text-[#557267] -mt-1 hidden sm:block">
-                Grow Beyond the Classroom
+                Grow Beyond the Campus
               </span>
             </div>
           </Link>
@@ -388,7 +388,7 @@ export default function CompanyLandingPage() {
               </span>
               <span className="text-[#557267]">•</span>
               <span className="text-xs font-semibold text-[#557267]">
-                Grow Beyond the Classroom
+                Grow Beyond the Campus
               </span>
             </div>
 
@@ -575,7 +575,7 @@ export default function CompanyLandingPage() {
                   badge: "GROW",
                   icon: "🧭",
                   title: "Dashboard & Role Explorer",
-                  desc: "Track completed concepts, daily habits, career role readiness, ATS resumes, and atomic AI usage credits in one command center.",
+                  desc: "Track completed concepts, daily habits, career role readiness, ATS resumes, and atomic CG Points usage in one command center.",
                   accent: "border-amber-300 bg-amber-50/40",
                 },
               ].map((pillar) => (
@@ -1205,7 +1205,7 @@ export default function CompanyLandingPage() {
                 <span className="font-black text-base text-[#102B24]">CampusGrow</span>
               </div>
               <p className="text-[#102B24] font-bold">
-                Grow Beyond the Classroom.
+                Grow Beyond the Campus.
               </p>
               <p className="text-[11px] text-[#557267] max-w-sm leading-relaxed">
                 Your personal learning companion for your engineering journey. Bridging theoretical university computer science with practical hands-on software development.

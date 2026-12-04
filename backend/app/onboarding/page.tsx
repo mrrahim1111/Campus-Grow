@@ -28,7 +28,7 @@ export default function Onboarding() {
     <main className="min-h-screen bg-white text-gray-900 flex flex-col">
       {/* Top Header with BrandLogo in Left Side Corner */}
       <header className="border-b border-gray-100 bg-white px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
-        <BrandLogo subtitle="Grow Beyond the Classroom." className="-ml-1" />
+        <BrandLogo subtitle="Grow Beyond the Campus." className="-ml-1" />
       </header>
 
       <div className="mx-auto max-w-2xl px-6 py-10 w-full flex-1">

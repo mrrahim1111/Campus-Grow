@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import BrandLogo from "@/components/BrandLogo";
+import StudentAvatar from "@/components/StudentAvatar";
+import { BRAND_TAGLINE } from "@/lib/branding";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 
 interface AppSidebarProps {
@@ -181,7 +183,7 @@ export default function AppSidebar({
       ),
     },
     {
-      label: "Subscription and Credits",
+      label: "Subscription & CG Points",
       href: "/subscription",
       isActive: pathname.startsWith("/subscription"),
       icon: (
@@ -325,9 +327,14 @@ export default function AppSidebar({
           title={`${displayName} · ${displayMeta}`}
           className="flex items-center justify-center"
         >
-          <div className="h-9 w-9 rounded-full bg-emerald-100 dark:bg-[#13C995]/20 border border-emerald-300/70 dark:border-[#13C995]/40 flex items-center justify-center font-bold text-[#0B7650] dark:text-[#13C995] text-xs hover:scale-105 transition">
-            {displayName.charAt(0).toUpperCase()}
-          </div>
+          <StudentAvatar
+            name={displayName}
+            avatarUrl={profile?.avatar_url}
+            avatarType={profile?.avatar_type}
+            sizeClass="h-9 w-9"
+            textClass="text-xs"
+            className="hover:scale-105 transition"
+          />
         </Link>
       ) : (
         <Link
@@ -335,9 +342,13 @@ export default function AppSidebar({
           onClick={onCloseMobile}
           className="flex items-center gap-3 p-2 rounded-2xl hover:bg-slate-100/80 dark:hover:bg-white/5 border border-transparent hover:border-slate-200/80 dark:hover:border-white/10 transition"
         >
-          <div className="h-9 w-9 rounded-full bg-emerald-100 dark:bg-[#13C995]/20 border border-emerald-300/70 dark:border-[#13C995]/40 flex items-center justify-center font-bold text-[#0B7650] dark:text-[#13C995] text-xs shrink-0">
-            {displayName.charAt(0).toUpperCase()}
-          </div>
+          <StudentAvatar
+            name={displayName}
+            avatarUrl={profile?.avatar_url}
+            avatarType={profile?.avatar_type}
+            sizeClass="h-9 w-9"
+            textClass="text-xs"
+          />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-1.5">
               <p className="text-xs font-semibold text-[#0F1E28] dark:text-white truncate">
@@ -374,7 +385,7 @@ export default function AppSidebar({
           <div className="flex items-center justify-between mb-6 px-1">
             {!isCollapsed ? (
               <>
-                <BrandLogo subtitle="My Learning Space" href="/dashboard" />
+                <BrandLogo subtitle={BRAND_TAGLINE} href="/dashboard" />
                 <button
                   onClick={toggleCollapse}
                   type="button"
@@ -424,7 +435,7 @@ export default function AppSidebar({
           <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-white dark:bg-[#0B1524] border-r border-slate-200 dark:border-white/10 p-5 flex flex-col justify-between overflow-y-auto shadow-2xl">
             <div>
               <div className="flex items-center justify-between mb-6">
-                <BrandLogo subtitle="My Learning Space" href="/dashboard" />
+                <BrandLogo subtitle={BRAND_TAGLINE} href="/dashboard" />
                 <button
                   onClick={onCloseMobile}
                   type="button"

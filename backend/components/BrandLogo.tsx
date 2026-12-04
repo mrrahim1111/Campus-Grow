@@ -15,7 +15,7 @@ interface BrandLogoProps {
 export default function BrandLogo({
   className = "",
   compactOnMobile = false,
-  subtitle = "Grow Beyond the Classroom.",
+  subtitle = "Grow Beyond the Campus.",
   size = "default",
   href,
 }: BrandLogoProps) {
@@ -32,7 +32,7 @@ export default function BrandLogo({
     <div
       onClick={() => router.push(targetHref)}
       className={`inline-flex items-center ${compactOnMobile ? "gap-2 sm:gap-3" : "gap-3"} cursor-pointer group select-none ${className}`}
-      title="CampusGrow — Grow Beyond the Classroom"
+      title="CampusGrow — Grow Beyond the Campus"
     >
       <div
         className={`relative shrink-0 overflow-hidden rounded-xl border border-emerald-500/30 bg-emerald-50/80 dark:bg-emerald-950/60 shadow-xs group-hover:scale-105 transition-transform duration-200 flex items-center justify-center ${

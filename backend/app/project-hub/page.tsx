@@ -5,6 +5,9 @@ import Image from "next/image";
 import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import PaywallGate from "@/components/PaywallGate";
+import CGPointsIcon from "@/components/CGPointsIcon";
+import StudentAvatar from "@/components/StudentAvatar";
+import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import {
   AgentKitBuildResult,
   AGENTKIT_BLUEPRINTS,
@@ -90,13 +93,14 @@ function getFileLanguageBadge(filename: string): { label: string; icon: string }
 }
 
 function AutonomousProjectHubIDE() {
+  const { profile } = useSupabaseUser();
   const [activeProject, setActiveProject] = useState<AgentKitBuildResult | null>(null);
   const [persistedProjectId, setPersistedProjectId] = useState<string | null>(null);
   const [savedProjects, setSavedProjects] = useState<SavedProjectMeta[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
 
-  // Real configured models & credits
+  // Real configured models & CG Points
   const [models, setModels] = useState<ModelOption[]>([]);
   const [selectedModel, setSelectedModel] = useState<string>("");
   const [creditBalance, setCreditBalance] = useState<number | null>(null);
@@ -573,7 +577,7 @@ function AutonomousProjectHubIDE() {
             role: "agent",
             text:
               data.code === "INSUFFICIENT_CREDITS"
-                ? `Insufficient credits (${data.balance} available, ${data.required} needed). Visit Subscription & Credits to upgrade.`
+                ? `Insufficient CG Points (${data.balance} available, ${data.required} needed). Visit Subscription & CG Points to get more.`
                 : data.error || "Agent operation stopped safely.",
           },
         ]);
@@ -646,7 +650,7 @@ function AutonomousProjectHubIDE() {
         {
           id: `a-err-${Date.now()}`,
           role: "agent",
-          text: err instanceof Error ? err.message : "Agent request failed. Any deducted credits were refunded.",
+          text: err instanceof Error ? err.message : "Agent request failed. Any deducted CG Points were refunded.",
         },
       ]);
     } finally {
@@ -767,10 +771,19 @@ function AutonomousProjectHubIDE() {
               href="/subscription"
               className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700/40 text-[11px] font-bold text-[#0B7650] dark:text-emerald-300"
             >
-              <span>💳</span>
-              <span>{creditBalance}/{creditAllowance} cr</span>
+              <CGPointsIcon className="w-3.5 h-3.5" />
+              <span>{creditBalance}/{creditAllowance} CG Points</span>
             </Link>
           )}
+          <Link href="/profile" title={profile?.name || "Student Profile"} className="hidden md:inline-flex">
+            <StudentAvatar
+              name={profile?.name || "Student"}
+              avatarUrl={profile?.avatar_url}
+              avatarType={profile?.avatar_type}
+              sizeClass="h-7 w-7"
+              textClass="text-[10px]"
+            />
+          </Link>
 
           <button
             type="button"
@@ -1383,7 +1396,7 @@ function AutonomousProjectHubIDE() {
                     )}
                     {typeof item.creditsCharged === "number" && (
                       <div className="text-[10px] opacity-70">
-                        Credits used: {item.creditsCharged}
+                        CG Points used: {item.creditsCharged}
                       </div>
                     )}
                   </div>
@@ -1444,31 +1457,32 @@ function AutonomousProjectHubIDE() {
       {pendingEstimate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
-            <h3 className="text-base font-black text-[#102B24] dark:text-white">
-              ⚡ Project Generation Credit Estimate
+            <h3 className="text-base font-black text-[#102B24] dark:text-white inline-flex items-center gap-2">
+              <CGPointsIcon className="w-4 h-4" />
+              <span>Project Generation CG Points Estimate</span>
             </h3>
             <p className="text-xs text-[#557267] dark:text-slate-300 leading-relaxed">
               {pendingEstimate.explanation}
             </p>
             <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 space-y-2 text-xs">
               <div className="flex justify-between">
-                <span>Estimated Credits:</span>
-                <strong className="font-mono">{pendingEstimate.estimatedCredits} credits</strong>
+                <span>Estimated CG Points:</span>
+                <strong className="font-mono">{pendingEstimate.estimatedCredits} CG Points</strong>
               </div>
               <div className="flex justify-between">
                 <span>Expected Range:</span>
                 <span className="font-mono">
-                  {pendingEstimate.minCredits}–{pendingEstimate.maxCredits} cr
+                  {pendingEstimate.minCredits}–{pendingEstimate.maxCredits} CG Points
                 </span>
               </div>
               <div className="flex justify-between border-t border-slate-200 dark:border-white/10 pt-2">
-                <span>Your Available Balance:</span>
+                <span>Available CG Points:</span>
                 <strong
                   className={`font-mono ${
                     pendingEstimate.canAfford ? "text-emerald-600" : "text-rose-600"
                   }`}
                 >
-                  {pendingEstimate.balance} credits
+                  {pendingEstimate.balance} CG Points
                 </strong>
               </div>
             </div>

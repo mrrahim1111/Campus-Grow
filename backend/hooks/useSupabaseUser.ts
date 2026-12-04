@@ -11,8 +11,16 @@ export interface UserProfile {
   name: string | null;
   branch: string | null;
   year: string | null;
-  is_pro: boolean;
   avatar_url: string | null;
+  avatar_type?: "uploaded" | "generated" | "google" | "github" | null;
+  date_of_birth?: string | null;
+  college_name?: string | null;
+  linkedin_url?: string | null;
+  github_url?: string | null;
+  bio?: string | null;
+  profile_completed?: boolean | null;
+  notification_permission_asked?: boolean | null;
+  is_pro: boolean;
 }
 
 export interface SubscriptionInfo {

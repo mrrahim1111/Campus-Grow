@@ -199,7 +199,7 @@ function AssessmentContent() {
       {/* ── Navbar ──────────────────────────────────────────────────────── */}
       <header className="border-b border-gray-200 bg-white/95 backdrop-blur-md px-4 sm:px-6 lg:px-8 py-4 shadow-sm">
         <div className="w-full flex items-center justify-between">
-          <BrandLogo badge="Diagnostic" subtitle="Grow Beyond the Classroom." className="-ml-1" />
+          <BrandLogo badge="Diagnostic" subtitle="Grow Beyond the Campus." className="-ml-1" />
 
           <div className="flex items-center gap-3 text-xs text-gray-500">
             <span className="rounded-full bg-gray-100 px-3 py-1 text-gray-600 font-mono">

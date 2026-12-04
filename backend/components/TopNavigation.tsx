@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import ThemeToggle from "@/components/ThemeToggle";
+import StudentAvatar from "@/components/StudentAvatar";
+import CGPointsIcon from "@/components/CGPointsIcon";
 import { getDailyProgressLogs } from "@/lib/progress";
+import { showStudyBrowserNotification } from "@/lib/reminders";
 
 interface TopNavigationProps {
   onOpenMobileMenu?: () => void;
@@ -86,6 +89,39 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
         });
       }
       setNotifications(alerts);
+      // Sync due reminders + fetch real in-app notifications
+      Promise.all([
+        fetch("/api/reminders", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+        fetch("/api/notifications", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)),
+      ])
+        .then(([remData, notifData]) => {
+          if (remData?.dueReminders?.length > 0 && notifData?.preferences?.browser_push_enabled) {
+            for (const due of remData.dueReminders) {
+              showStudyBrowserNotification(
+                due.title,
+                due.subject ? `Scheduled focus: ${due.subject}` : "Your CampusGrow study reminder is due.",
+                "/learning-hub"
+              );
+            }
+          }
+          if (Array.isArray(notifData?.notifications) && notifData.notifications.length > 0) {
+            const dbAlerts: RealNotificationItem[] = notifData.notifications
+              .filter((n: { read_at?: string | null }) => !n.read_at)
+              .slice(0, 5)
+              .map((n: { id: string; title: string; body: string; action_url?: string | null }) => ({
+                id: n.id,
+                title: n.title,
+                desc: n.body,
+                href: n.action_url || "/reminders",
+              }));
+            if (dbAlerts.length > 0) {
+              setNotifications((prev) => [...dbAlerts, ...prev.filter((p) => p.id === "low-credits")]);
+            }
+          }
+        })
+        .catch(() => {});
+
+      // Fetch CG Points balance
     } catch {
       // Ignore storage error
     }
@@ -100,7 +136,7 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
               ...prev.filter((p) => p.id !== "low-credits"),
               {
                 id: "low-credits",
-                title: `Low AI credits (${data.wallet.balance} left)`,
+                title: `Low CG Points (${data.wallet.balance} left)`,
                 desc: "View usage breakdown or upgrade allocation for Project Hub builds.",
                 href: "/subscription",
               },
@@ -207,15 +243,15 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
           </form>
         </div>
 
-        {/* Right: Credit Balance Shortcut, Theme Switcher, Notifications, Profile Menu */}
+        {/* Right: CG Points Balance Shortcut, Theme Switcher, Notifications, Profile Menu */}
         <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/subscription"
-            title="Subscription & Credit Ledger"
+            title="Subscription & CG Points Ledger"
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/5 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 text-xs font-semibold text-[#0F1E28] dark:text-slate-100 transition"
           >
-            <span className="h-1.5 w-1.5 rounded-full bg-[#16865A] dark:bg-[#13C995]" />
-            <span>{creditBalance !== null ? `${creditBalance} cr` : "Credits"}</span>
+            <CGPointsIcon className="w-3.5 h-3.5" />
+            <span>{creditBalance !== null ? `${creditBalance} CG Pts` : "CG Points"}</span>
           </Link>
 
           <ThemeToggle collapsed />
@@ -281,9 +317,13 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
               aria-label="User profile menu"
               className="flex items-center gap-2 p-1 pr-2 rounded-full border border-slate-200/80 dark:border-white/10 bg-white dark:bg-white/5 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 transition cursor-pointer"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-tr from-[#16865A] to-[#0EA5E9] text-white font-bold text-xs">
-                {userInitial}
-              </div>
+              <StudentAvatar
+                name={displayName}
+                avatarUrl={profile?.avatar_url}
+                avatarType={profile?.avatar_type}
+                sizeClass="h-7 w-7"
+                textClass="text-xs"
+              />
               <span className="hidden md:inline text-xs font-semibold text-[#0F1E28] dark:text-slate-100 truncate max-w-[96px]">
                 {displayName}
               </span>
@@ -326,7 +366,14 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
                     onClick={() => setIsProfileOpen(false)}
                     className="block px-3 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition"
                   >
-                    Subscription &amp; Credits
+                    Subscription &amp; CG Points
+                  </Link>
+                  <Link
+                    href="/reminders"
+                    onClick={() => setIsProfileOpen(false)}
+                    className="block px-3 py-2 rounded-xl hover:bg-slate-50 dark:hover:bg-white/5 transition"
+                  >
+                    Study Reminders
                   </Link>
                   <Link
                     href="/settings"

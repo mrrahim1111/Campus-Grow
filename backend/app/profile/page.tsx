@@ -3,12 +3,26 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import BrandLogo from "@/components/BrandLogo";
-import MobileNav from "@/components/MobileNav";
 import AmbientBackground from "@/components/AmbientBackground";
+import StudentAvatar from "@/components/StudentAvatar";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import UpgradeModal from "@/components/UpgradeModal";
 import { createClient } from "@/lib/supabase/client";
+import {
+  ENGINEERING_YEARS,
+  ENGINEERING_BRANCHES,
+  COLLEGE_SUGGESTIONS,
+  validateDateOfBirth,
+  validateOptionalLinkedIn,
+  validateOptionalGitHub,
+  validatePasswordStrength,
+} from "@/lib/profileValidation";
+import {
+  AVATAR_PALETTES,
+  AvatarPaletteId,
+  buildGeneratedAvatarToken,
+  validateAvatarFile,
+} from "@/lib/avatar";
 import {
   WorkspaceProject,
   getPortfolioFeaturedProjects,
@@ -20,6 +34,11 @@ type StudentProfile = {
   name?: string;
   year?: string;
   branch?: string;
+  college?: string;
+  dob?: string;
+  linkedin?: string;
+  github?: string;
+  bio?: string;
   knowledgeLevel?: string;
   goal?: string;
   interests?: string[];
@@ -69,7 +88,16 @@ export default function ProfilePage() {
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [portfolioProjects, setPortfolioProjects] = useState<WorkspaceProject[]>([]);
+
+  // Optional Set/Update Password state (separated from profile edits)
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwMsg, setPwMsg] = useState("");
+  const [pwErr, setPwErr] = useState("");
 
   useEffect(() => {
     const loadPortfolio = () => {
@@ -127,6 +155,11 @@ export default function ProfilePage() {
       name: profile.name ?? current.name,
       branch: profile.branch ?? current.branch,
       year: profile.year ?? current.year,
+      college: profile.college_name ?? current.college,
+      dob: profile.date_of_birth ?? current.dob,
+      linkedin: profile.linkedin_url ?? current.linkedin,
+      github: profile.github_url ?? current.github,
+      bio: profile.bio ?? current.bio,
     }));
   }, [profile]);
 
@@ -142,13 +175,114 @@ export default function ProfilePage() {
     ? student.interests
     : ["Data Structures & Algorithms", "Systems & Software Dev", "AI & Engineering Skills"];
 
+  const providerAvatarUrl =
+    (user?.user_metadata?.avatar_url as string | undefined) ||
+    (user?.user_metadata?.picture as string | undefined) ||
+    null;
+
+  const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const err = validateAvatarFile(file);
+    if (err) {
+      setSaveError(err);
+      return;
+    }
+    setSaveError("");
+    setSaveMessage("");
+    setAvatarBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/profile/avatar", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+      await refetch?.();
+      setSaveMessage("Profile picture updated.");
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : "Could not upload profile picture.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleSelectAvatarMode = async (
+    nextUrl: string,
+    nextType: "generated" | "google" | "github"
+  ) => {
+    if (!user) return;
+    setAvatarBusy(true);
+    setSaveError("");
+    try {
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("profiles")
+        .update({ avatar_url: nextUrl, avatar_type: nextType })
+        .eq("id", user.id);
+      if (error) throw error;
+      await refetch?.();
+      setSaveMessage("Avatar preference saved.");
+    } catch {
+      setSaveError("Could not update avatar.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarBusy(true);
+    setSaveError("");
+    try {
+      const res = await fetch("/api/profile/avatar", { method: "DELETE" });
+      if (!res.ok) throw new Error("Failed to remove avatar");
+      await refetch?.();
+      setSaveMessage("Profile picture reset to generated avatar.");
+    } catch {
+      setSaveError("Could not reset profile picture.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
   const handleSave = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setIsSaving(true);
     setSaveMessage("");
+    setSaveError("");
 
     try {
-      const updatedProfile = { ...student, name: student.name?.trim() || "" };
+      const trimmedName = (student.name || "").trim();
+      if (trimmedName.length < 2) {
+        setSaveError("Full name must be at least 2 characters.");
+        return;
+      }
+      if (student.dob) {
+        const dobErr = validateDateOfBirth(student.dob);
+        if (dobErr) {
+          setSaveError(dobErr);
+          return;
+        }
+      }
+      const liErr = validateOptionalLinkedIn(student.linkedin || "");
+      if (liErr) {
+        setSaveError(liErr);
+        return;
+      }
+      const ghErr = validateOptionalGitHub(student.github || "");
+      if (ghErr) {
+        setSaveError(ghErr);
+        return;
+      }
+
+      const updatedProfile: StudentProfile = {
+        ...student,
+        name: trimmedName,
+        branch: (student.branch || "CSE").trim().toUpperCase(),
+        college: (student.college || "").trim(),
+        linkedin: (student.linkedin || "").trim(),
+        github: (student.github || "").trim(),
+        bio: (student.bio || "").trim(),
+      };
       localStorage.setItem("studentData", JSON.stringify(updatedProfile));
       setStudent(updatedProfile);
 
@@ -160,17 +294,57 @@ export default function ProfilePage() {
             name: updatedProfile.name,
             branch: updatedProfile.branch,
             year: updatedProfile.year,
+            date_of_birth: updatedProfile.dob || null,
+            college_name: updatedProfile.college || null,
+            linkedin_url: updatedProfile.linkedin || null,
+            github_url: updatedProfile.github || null,
+            bio: updatedProfile.bio || null,
+            profile_completed: Boolean(
+              updatedProfile.name &&
+                updatedProfile.branch &&
+                updatedProfile.year &&
+                updatedProfile.college &&
+                updatedProfile.dob
+            ),
           })
           .eq("id", user.id);
         if (error) throw error;
         await refetch?.();
       }
 
-      setSaveMessage("Profile saved.");
+      setSaveMessage("Profile changes saved.");
     } catch {
-      setSaveMessage("Profile could not be saved. Please try again.");
+      setSaveError("Profile could not be saved. Please try again.");
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleSetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwMsg("");
+    setPwErr("");
+    const pwCheck = validatePasswordStrength(newPassword);
+    if (pwCheck) {
+      setPwErr(pwCheck);
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPwErr("Passwords do not match.");
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      setPwMsg("Password updated! You can now sign in with email & password as well.");
+      setNewPassword("");
+      setConfirmNewPassword("");
+    } catch (err: unknown) {
+      setPwErr(err instanceof Error ? err.message : "Could not update password.");
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -194,14 +368,78 @@ export default function ProfilePage() {
           </div>
 
           <section className="rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#101B2D]/85 backdrop-blur-xl p-5 shadow-sm sm:p-7 transition-colors">
-            <div className="mb-6 flex items-center gap-3 border-b border-slate-200/80 dark:border-white/10 pb-5">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-emerald-300 dark:border-emerald-600 bg-emerald-100 dark:bg-emerald-950/60 text-xl font-black text-emerald-900 dark:text-emerald-300">
-                {displayName.slice(0, 1).toUpperCase()}
+            <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-white/10 pb-5">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <StudentAvatar
+                  name={displayName}
+                  avatarUrl={profile?.avatar_url}
+                  avatarType={profile?.avatar_type}
+                  sizeClass="h-14 w-14"
+                  textClass="text-lg"
+                />
+                <div className="min-w-0">
+                  <h2 className="truncate text-lg font-bold text-slate-950 dark:text-white">{displayName}</h2>
+                  <p className="truncate text-sm text-slate-600 dark:text-slate-400">{accountEmail}</p>
+                  {student.college && (
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">{student.college}</p>
+                  )}
+                </div>
               </div>
-              <div className="min-w-0">
-                <h2 className="truncate text-lg font-bold text-slate-950 dark:text-white">{displayName}</h2>
-                <p className="truncate text-sm text-slate-600 dark:text-slate-400">{accountEmail}</p>
-              </div>
+
+              {isSignedIn && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 text-xs font-semibold hover:border-[#16865A] cursor-pointer transition">
+                    {avatarBusy ? "Updating..." : "Upload Photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarUpload}
+                      disabled={avatarBusy}
+                      className="hidden"
+                    />
+                  </label>
+                  {providerAvatarUrl && profile?.avatar_url !== providerAvatarUrl && (
+                    <button
+                      type="button"
+                      disabled={avatarBusy}
+                      onClick={() =>
+                        handleSelectAvatarMode(
+                          providerAvatarUrl,
+                          user?.app_metadata?.provider === "github" ? "github" : "google"
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 text-xs font-semibold cursor-pointer"
+                    >
+                      Use Provider Photo
+                    </button>
+                  )}
+                  {profile?.avatar_type === "uploaded" && (
+                    <button
+                      type="button"
+                      disabled={avatarBusy}
+                      onClick={handleRemoveAvatar}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                  <div className="flex items-center gap-1 pl-1">
+                    {AVATAR_PALETTES.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        disabled={avatarBusy}
+                        onClick={() =>
+                          handleSelectAvatarMode(buildGeneratedAvatarToken(p.id as AvatarPaletteId), "generated")
+                        }
+                        title={`Generated ${p.label} avatar`}
+                        className="h-4 w-4 rounded-full border border-white/60 cursor-pointer hover:scale-110 transition"
+                        style={{ background: `linear-gradient(135deg, ${p.from}, ${p.to})` }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mb-6 border-b border-slate-200/80 dark:border-white/10 pb-6">
@@ -297,20 +535,68 @@ export default function ProfilePage() {
             </div>
 
             <form onSubmit={handleSave} className="space-y-5">
-              <div>
-                <label htmlFor="profile-name" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">Full name</label>
-                <input
-                  id="profile-name"
-                  type="text"
-                  value={student.name || ""}
-                  onChange={(event) => { setStudent({ ...student, name: event.target.value }); setSaveMessage(""); }}
-                  autoComplete="name"
-                  required
-                  className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995] focus:ring-2 focus:ring-[#13C995]/20 shadow-xs"
-                />
-              </div>
+              {saveError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-800/40 px-4 py-3 text-xs font-medium text-rose-700 dark:text-rose-300">
+                  {saveError}
+                </div>
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="profile-name" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">Full name</label>
+                  <input
+                    id="profile-name"
+                    type="text"
+                    value={student.name || ""}
+                    onChange={(event) => { setStudent({ ...student, name: event.target.value }); setSaveMessage(""); setSaveError(""); }}
+                    autoComplete="name"
+                    required
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="profile-email" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">
+                    Email address <span className="text-[11px] font-normal text-slate-400">(Managed by Auth)</span>
+                  </label>
+                  <input
+                    id="profile-email"
+                    type="email"
+                    value={accountEmail}
+                    disabled
+                    className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 px-3.5 py-2.5 text-sm text-slate-500"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="profile-dob" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">Date of birth</label>
+                  <input
+                    id="profile-dob"
+                    type="date"
+                    value={student.dob || ""}
+                    onChange={(event) => { setStudent({ ...student, dob: event.target.value }); setSaveMessage(""); setSaveError(""); }}
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="profile-college" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">College / University</label>
+                  <input
+                    id="profile-college"
+                    type="text"
+                    list="profile-college-suggestions"
+                    value={student.college || ""}
+                    onChange={(event) => { setStudent({ ...student, college: event.target.value }); setSaveMessage(""); }}
+                    placeholder="Enter your college name"
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                  />
+                  <datalist id="profile-college-suggestions">
+                    {COLLEGE_SUGGESTIONS.map((col) => (
+                      <option key={col} value={col} />
+                    ))}
+                  </datalist>
+                </div>
+
                 <div>
                   <label htmlFor="profile-year" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">Academic year</label>
                   <select
@@ -319,32 +605,52 @@ export default function ProfilePage() {
                     onChange={(event) => { setStudent({ ...student, year: event.target.value }); setSaveMessage(""); }}
                     className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
                   >
-                    <option value="1st Year">1st Year</option>
-                    <option value="2nd Year">2nd Year</option>
-                    <option value="3rd Year">3rd Year</option>
-                    <option value="4th Year">4th Year</option>
+                    {ENGINEERING_YEARS.map((yr) => (
+                      <option key={yr} value={yr}>{yr}</option>
+                    ))}
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor="profile-branch" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">Engineering branch</label>
-                  <select
+                  <input
                     id="profile-branch"
+                    type="text"
+                    list="profile-branch-suggestions"
                     value={student.branch || "CSE"}
                     onChange={(event) => { setStudent({ ...student, branch: event.target.value }); setSaveMessage(""); }}
-                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
-                  >
-                    <option value="CSC">CSC — Computer Science (CSE)</option>
-                    <option value="CSE">CSE — Computer Science</option>
-                    <option value="IT">IT — Information Technology</option>
-                    <option value="AIML">AIML — AI &amp; Machine Learning</option>
-                    <option value="AIDS">AIDS — AI &amp; Data Science</option>
-                    <option value="SE">SE — Software Engineering</option>
-                    <option value="ECE">ECE — Electronics &amp; Communication</option>
-                    <option value="EEE">EEE — Electrical Engineering</option>
-                    <option value="MECH">MECH — Mechanical</option>
-                    <option value="CIVIL">CIVIL — Civil Engineering</option>
-                  </select>
+                    placeholder="e.g., CSE, CAI, AID"
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                  />
+                  <datalist id="profile-branch-suggestions">
+                    {ENGINEERING_BRANCHES.map((b) => (
+                      <option key={b.code} value={b.code}>{b.label}</option>
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label htmlFor="profile-linkedin" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">LinkedIn URL</label>
+                  <input
+                    id="profile-linkedin"
+                    type="url"
+                    value={student.linkedin || ""}
+                    onChange={(event) => { setStudent({ ...student, linkedin: event.target.value }); setSaveMessage(""); setSaveError(""); }}
+                    placeholder="https://linkedin.com/in/username"
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="profile-github" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">GitHub URL</label>
+                  <input
+                    id="profile-github"
+                    type="url"
+                    value={student.github || ""}
+                    onChange={(event) => { setStudent({ ...student, github: event.target.value }); setSaveMessage(""); setSaveError(""); }}
+                    placeholder="https://github.com/username"
+                    className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                  />
                 </div>
 
                 <div>
@@ -377,6 +683,19 @@ export default function ProfilePage() {
                     <option value="explore">Explore options</option>
                   </select>
                 </div>
+              </div>
+
+              <div>
+                <label htmlFor="profile-bio" className="mb-1 block text-sm font-semibold text-slate-800 dark:text-slate-200">Short Bio</label>
+                <textarea
+                  id="profile-bio"
+                  rows={2}
+                  maxLength={300}
+                  value={student.bio || ""}
+                  onChange={(event) => { setStudent({ ...student, bio: event.target.value }); setSaveMessage(""); }}
+                  placeholder="Share your engineering focus or goals..."
+                  className="w-full rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2.5 text-sm text-slate-900 dark:text-white outline-none focus:border-[#13C995]"
+                />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 dark:border-white/10 pt-5">
@@ -600,10 +919,10 @@ export default function ProfilePage() {
             </div>
           </section>
 
-          <section className="mt-5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#101B2D]/85 backdrop-blur-xl p-5 shadow-sm sm:p-7 transition-colors">
+          <section className="mt-5 rounded-2xl border border-slate-200/80 dark:border-white/10 bg-white/80 dark:bg-[#101B2D]/85 backdrop-blur-xl p-5 shadow-sm sm:p-7 transition-colors space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
-                <h2 className="font-bold text-slate-950 dark:text-white">Account access</h2>
+                <h2 className="font-bold text-slate-950 dark:text-white">Account access &amp; credentials</h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   {isSignedIn ? "Your account is active on this device." : "Sign in to connect your account."}
                 </p>
@@ -626,6 +945,44 @@ export default function ProfilePage() {
                 </button>
               )}
             </div>
+
+            {isSignedIn && (
+              <form onSubmit={handleSetPassword} className="pt-4 border-t border-slate-200/70 dark:border-white/10 space-y-3">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Optional Email Password Login
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    If you signed in with Google or GitHub, you can optionally set a password here to sign in with email too (without creating a duplicate account).
+                  </p>
+                </div>
+                {pwErr && <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{pwErr}</p>}
+                {pwMsg && <p className="text-xs font-medium text-emerald-600 dark:text-[#13C995]">{pwMsg}</p>}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New password (min 8 chars)"
+                    className="rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2 text-sm"
+                  />
+                  <input
+                    type="password"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    className="rounded-xl border border-slate-300 dark:border-white/10 bg-white dark:bg-[#0B1220] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={pwSaving}
+                  className="rounded-xl border border-slate-300 dark:border-white/15 bg-white dark:bg-white/5 px-4 py-2 text-xs font-semibold hover:border-[#16865A] cursor-pointer disabled:opacity-60"
+                >
+                  {pwSaving ? "Updating..." : "Set / Update Password"}
+                </button>
+              </form>
+            )}
           </section>
         </div>
 

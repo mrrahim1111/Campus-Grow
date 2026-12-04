@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import AmbientBackground from "@/components/AmbientBackground";
+import CGPointsIcon from "@/components/CGPointsIcon";
+import StudentAvatar from "@/components/StudentAvatar";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import { MentorMode } from "@/lib/mentorKnowledgeEngine";
 
@@ -346,7 +348,7 @@ function MentorWorkspaceInner() {
         const errData = await res.json().catch(() => ({}));
         const errMsg =
           errData.code === "INSUFFICIENT_CREDITS"
-            ? `You have ${errData.balance ?? 0} credits remaining (${errData.required ?? 1} required). Visit Subscription & Credits to top up.`
+            ? `You have ${errData.balance ?? 0} CG Points available (${errData.required ?? 1} required). Visit Subscription & CG Points to top up.`
             : errData.error || "Unable to complete request.";
         setErrorBanner(errMsg);
         setMessages((prev) =>
@@ -410,7 +412,7 @@ function MentorWorkspaceInner() {
                 );
                 loadConversations();
               } else if (currentEvent === "error") {
-                setErrorBanner(payload.error || "AI Mentor error (credits refunded if charged).");
+                setErrorBanner(payload.error || "AI Mentor error (CG Points refunded if charged).");
                 if (typeof payload.remainingCredits === "number") {
                   setCreditBalance(payload.remainingCredits);
                 }
@@ -463,7 +465,10 @@ function MentorWorkspaceInner() {
                   href="/subscription"
                   className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-[#B9E4C9] dark:border-emerald-800/50 text-[11px] font-bold text-[#102B24] dark:text-emerald-200 hover:brightness-95 transition"
                 >
-                  <span>💳 {planName === "pro" ? "Pro Credits" : "Free Credits"}</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <CGPointsIcon className="w-3.5 h-3.5" />
+                    <span>{planName === "pro" ? "Pro CG Points" : "Free CG Points"}</span>
+                  </span>
                   <span className="font-mono text-[#16865A] dark:text-emerald-300">
                     {creditBalance}/{creditAllowance}
                   </span>
@@ -527,21 +532,30 @@ function MentorWorkspaceInner() {
               >
                 ☰
               </button>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-sm sm:text-base font-black text-[#102B24] dark:text-white">
-                    CampusGrow AI Mentor
-                  </h1>
-                  {(lessonParam || topicParam) && (
-                    <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-[#0B7650] dark:text-emerald-300 border border-[#B9E4C9] dark:border-emerald-700/40">
-                      📖 Context: {topicParam || lessonParam}
-                    </span>
-                  )}
+                <div className="flex items-center gap-2.5">
+                  <StudentAvatar
+                    name={profile?.name || "Student"}
+                    avatarUrl={profile?.avatar_url}
+                    avatarType={profile?.avatar_type}
+                    sizeClass="h-8 w-8"
+                    textClass="text-xs"
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h1 className="text-sm sm:text-base font-black text-[#102B24] dark:text-white">
+                        CampusGrow AI Mentor
+                      </h1>
+                      {(lessonParam || topicParam) && (
+                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-[#0B7650] dark:text-emerald-300 border border-[#B9E4C9] dark:border-emerald-700/40">
+                          📖 Context: {topicParam || lessonParam}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#557267] dark:text-slate-400">
+                      {PERSONA_CONFIGS[persona].name} • {profile?.year || "Engineering"} ({profile?.branch || "CSE"})
+                    </p>
+                  </div>
                 </div>
-                <p className="text-[11px] text-[#557267] dark:text-slate-400">
-                  {PERSONA_CONFIGS[persona].name} • {profile?.year || "Engineering"} ({profile?.branch || "CSE"})
-                </p>
-              </div>
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
@@ -565,7 +579,9 @@ function MentorWorkspaceInner() {
                 >
                   {models.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.label} ({m.creditMultiplier} cr)
+                  <option key={m.id} value={m.id}>
+                    {m.label} ({m.creditMultiplier} CG Pts)
+                  </option>
                     </option>
                   ))}
                 </select>
@@ -588,7 +604,7 @@ function MentorWorkspaceInner() {
                 <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 text-xs font-semibold flex items-center justify-between gap-4">
                   <span>⚠️ {errorBanner}</span>
                   <Link href="/subscription" className="underline font-bold shrink-0">
-                    Manage Credits →
+                    Manage CG Points →
                   </Link>
                 </div>
               )}
@@ -839,9 +855,10 @@ function MentorWorkspaceInner() {
                 {creditBalance !== null && (
                   <Link
                     href="/subscription"
-                    className="text-[11px] font-bold text-[#557267] dark:text-slate-400 hover:text-[#16865A]"
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-[#557267] dark:text-slate-400 hover:text-[#16865A]"
                   >
-                    {creditBalance} credits left
+                    <CGPointsIcon className="w-3 h-3" />
+                    <span>{creditBalance} CG Points left</span>
                   </Link>
                 )}
               </div>

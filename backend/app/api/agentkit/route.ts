@@ -174,7 +174,7 @@ export async function POST(req: NextRequest) {
       if (!charge.ok) {
         return NextResponse.json(
           {
-            error: `Insufficient credits for ${mode}. Balance: ${charge.balance}, Required: ${charge.required}.`,
+            error: `Insufficient CG Points for ${mode}. Available: ${charge.balance}, Required: ${charge.required}.`,
             code: "INSUFFICIENT_CREDITS",
             balance: charge.balance,
             required: charge.required,

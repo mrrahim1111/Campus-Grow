@@ -1,11 +1,16 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import AmbientBackground from "@/components/AmbientBackground";
 import UpgradeModal from "@/components/UpgradeModal";
+import {
+  isBrowserNotificationSupported,
+  registerRemindersServiceWorker,
+} from "@/lib/reminders";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -15,16 +20,22 @@ export default function SettingsPage() {
   const [name, setName] = useState("Learner");
   const [branch, setBranch] = useState("CSC");
   const [year, setYear] = useState("2nd Year");
-  const [bio, setBio] = useState("Undergraduate engineering student passionate about systems programming and high-performance software.");
-  const [github, setGithub] = useState("https://github.com/");
-  const [linkedin, setLinkedin] = useState("https://linkedin.com/in/");
+  const [bio, setBio] = useState("");
+  const [github, setGithub] = useState("");
+  const [linkedin, setLinkedin] = useState("");
   const [email, setEmail] = useState<string | null>(null);
 
-  // Notifications
-  const [notifyDaily, setNotifyDaily] = useState(true);
-  const [notifyStreak, setNotifyStreak] = useState(true);
-  const [notifyCommunity, setNotifyCommunity] = useState(true);
-  const [notifyNewCourses, setNotifyNewCourses] = useState(false);
+  // Notification Preferences (synced with /api/notifications)
+  const [browserPushEnabled, setBrowserPushEnabled] = useState(false);
+  const [inAppEnabled, setInAppEnabled] = useState(true);
+  const [studyRemindersEnabled, setStudyRemindersEnabled] = useState(true);
+  const [accountNotifEnabled, setAccountNotifEnabled] = useState(true);
+  const [reminderFrequency, setReminderFrequency] = useState<"minimal" | "normal" | "proactive">("normal");
+  const [quietStart, setQuietStart] = useState("22:00");
+  const [quietEnd, setQuietEnd] = useState("07:00");
+  const [notifSaving, setNotifSaving] = useState(false);
+  const [notifStatusMsg, setNotifStatusMsg] = useState("");
+  const [browserPermission, setBrowserPermission] = useState<string>("default");
 
   // Appearance
   const [glassIntensity, setGlassIntensity] = useState<"subtle" | "balanced" | "prominent">("balanced");
@@ -64,7 +75,77 @@ export default function SettingsPage() {
     } catch {
       // ignore
     }
+    // 3. Load Notification Preferences from API
+    if (isBrowserNotificationSupported()) {
+      setBrowserPermission(Notification.permission);
+    } else {
+      setBrowserPermission("unsupported");
+    }
+
+    fetch("/api/notifications", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.preferences) {
+          setBrowserPushEnabled(Boolean(data.preferences.browser_push_enabled));
+          setInAppEnabled(Boolean(data.preferences.in_app_enabled));
+          setStudyRemindersEnabled(Boolean(data.preferences.study_reminders_enabled));
+          setAccountNotifEnabled(Boolean(data.preferences.account_notifications_enabled));
+          setReminderFrequency(data.preferences.reminder_frequency || "normal");
+          setQuietStart(data.preferences.quiet_hours_start || "22:00");
+          setQuietEnd(data.preferences.quiet_hours_end || "07:00");
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleToggleBrowserPush = async (enabled: boolean) => {
+    setNotifStatusMsg("");
+    if (enabled) {
+      if (!isBrowserNotificationSupported()) {
+        setNotifStatusMsg("This browser does not support desktop notifications. In-app reminders remain active.");
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      setBrowserPermission(perm);
+      if (perm !== "granted") {
+        setBrowserPushEnabled(false);
+        setNotifStatusMsg("Browser notification permission was denied. Enable it in browser site settings.");
+        return;
+      }
+      await registerRemindersServiceWorker();
+    }
+    setBrowserPushEnabled(enabled);
+  };
+
+  const handleSaveNotifications = async () => {
+    setNotifSaving(true);
+    setNotifStatusMsg("");
+    try {
+      const res = await fetch("/api/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          browser_push_enabled: browserPushEnabled,
+          in_app_enabled: inAppEnabled,
+          study_reminders_enabled: studyRemindersEnabled,
+          account_notifications_enabled: accountNotifEnabled,
+          reminder_frequency: reminderFrequency,
+          quiet_hours_start: quietStart,
+          quiet_hours_end: quietEnd,
+          permission_state: browserPermission === "granted" ? "granted" : browserPermission === "denied" ? "denied" : "default",
+        }),
+      });
+      if (res.ok) {
+        setNotifStatusMsg("Notification preferences saved.");
+      } else {
+        setNotifStatusMsg("Could not save notification preferences.");
+      }
+    } catch {
+      setNotifStatusMsg("Network error saving preferences.");
+    } finally {
+      setNotifSaving(false);
+    }
+  };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
@@ -238,68 +319,145 @@ export default function SettingsPage() {
         </div>
 
         {/* NOTIFICATION PREFERENCES */}
-        <div className="rounded-3xl glass-surface-elevated p-6 sm:p-8 border border-white/70 dark:border-white/10 shadow-lg space-y-5">
-          <div className="pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
-            <h2 className="text-lg font-bold text-[var(--color-text-dark)]">
-              Notification & Cadence Alerts
-            </h2>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              Configure daily study reminders to preserve your consistency streak.
-            </p>
+        <div
+          id="notifications"
+          className="rounded-3xl glass-surface-elevated p-6 sm:p-8 border border-white/70 dark:border-white/10 shadow-lg space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-200/50 dark:border-slate-800/50">
+            <div>
+              <h2 className="text-lg font-bold text-[var(--color-text-dark)]">
+                Notifications &amp; Study Reminders
+              </h2>
+              <p className="text-xs text-[var(--color-text-secondary)]">
+                Control browser alerts, in-app notifications, study reminders, frequency, and quiet hours.
+              </p>
+            </div>
+            <Link
+              href="/reminders"
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 text-xs font-semibold text-[#16865A] dark:text-[#13C995] hover:border-[#16865A]/40 transition self-start sm:self-auto"
+            >
+              Manage Study Reminders →
+            </Link>
           </div>
 
           <div className="space-y-3 text-xs">
             <label className="flex items-center justify-between p-3 rounded-2xl bg-white/50 dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-800/60 cursor-pointer">
               <div>
-                <p className="font-bold text-[var(--color-text-dark)]">Daily Study Check-in Reminder</p>
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Receive a notification each evening if you haven&apos;t completed today&apos;s sprint</p>
+                <p className="font-bold text-[var(--color-text-dark)]">Browser Push Notifications</p>
+                <p className="text-[11px] text-[var(--color-text-secondary)]">
+                  Show desktop alerts when study reminders are due (permission: {browserPermission})
+                </p>
               </div>
               <input
                 type="checkbox"
-                checked={notifyDaily}
-                onChange={(e) => setNotifyDaily(e.target.checked)}
+                checked={browserPushEnabled}
+                onChange={(e) => handleToggleBrowserPush(e.target.checked)}
                 className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
               />
             </label>
 
             <label className="flex items-center justify-between p-3 rounded-2xl bg-white/50 dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-800/60 cursor-pointer">
               <div>
-                <p className="font-bold text-[var(--color-text-dark)]">Streak Protection Alerts</p>
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Urgent notification 2 hours before midnight if your active streak is at risk</p>
+                <p className="font-bold text-[var(--color-text-dark)]">In-App Notifications</p>
+                <p className="text-[11px] text-[var(--color-text-secondary)]">
+                  Display reminder alerts and updates inside your CampusGrow navigation bell
+                </p>
               </div>
               <input
                 type="checkbox"
-                checked={notifyStreak}
-                onChange={(e) => setNotifyStreak(e.target.checked)}
+                checked={inAppEnabled}
+                onChange={(e) => setInAppEnabled(e.target.checked)}
                 className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
               />
             </label>
 
             <label className="flex items-center justify-between p-3 rounded-2xl bg-white/50 dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-800/60 cursor-pointer">
               <div>
-                <p className="font-bold text-[var(--color-text-dark)]">Community Mentions & Replies</p>
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Get notified when a student or AI Mentor replies to your code discussions</p>
+                <p className="font-bold text-[var(--color-text-dark)]">Study Reminders</p>
+                <p className="text-[11px] text-[var(--color-text-secondary)]">
+                  Deliver scheduled study session alerts according to your personal reminder cadence
+                </p>
               </div>
               <input
                 type="checkbox"
-                checked={notifyCommunity}
-                onChange={(e) => setNotifyCommunity(e.target.checked)}
+                checked={studyRemindersEnabled}
+                onChange={(e) => setStudyRemindersEnabled(e.target.checked)}
                 className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
               />
             </label>
 
             <label className="flex items-center justify-between p-3 rounded-2xl bg-white/50 dark:bg-slate-900/50 border border-slate-200/60 dark:border-slate-800/60 cursor-pointer">
               <div>
-                <p className="font-bold text-[var(--color-text-dark)]">New Curriculum & Milestone Releases</p>
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Stay updated when new advanced computer science tracks are published</p>
+                <p className="font-bold text-[var(--color-text-dark)]">Account &amp; CG Points Notifications</p>
+                <p className="text-[11px] text-[var(--color-text-secondary)]">
+                  Important security updates, subscription changes, and low CG Points notices
+                </p>
               </div>
               <input
                 type="checkbox"
-                checked={notifyNewCourses}
-                onChange={(e) => setNotifyNewCourses(e.target.checked)}
+                checked={accountNotifEnabled}
+                onChange={(e) => setAccountNotifEnabled(e.target.checked)}
                 className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
               />
             </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+              <div>
+                <label className="block font-bold text-[var(--color-text-dark)] mb-1">
+                  Reminder Frequency
+                </label>
+                <select
+                  value={reminderFrequency}
+                  onChange={(e) =>
+                    setReminderFrequency(e.target.value as "minimal" | "normal" | "proactive")
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700"
+                >
+                  <option value="minimal">Minimal</option>
+                  <option value="normal">Normal (Recommended)</option>
+                  <option value="proactive">Proactive</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-[var(--color-text-dark)] mb-1">
+                  Quiet Hours Start
+                </label>
+                <input
+                  type="time"
+                  value={quietStart}
+                  onChange={(e) => setQuietStart(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-[var(--color-text-dark)] mb-1">
+                  Quiet Hours End
+                </label>
+                <input
+                  type="time"
+                  value={quietEnd}
+                  onChange={(e) => setQuietEnd(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700"
+                />
+              </div>
+            </div>
+
+            {notifStatusMsg && (
+              <p className="text-xs font-semibold text-[#16865A] dark:text-[#13C995] pt-1">
+                {notifStatusMsg}
+              </p>
+            )}
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={handleSaveNotifications}
+                disabled={notifSaving}
+                className="btn-emerald-gradient px-5 py-2 rounded-xl font-bold text-xs cursor-pointer disabled:opacity-60"
+              >
+                {notifSaving ? "Saving..." : "Save Notification Settings"}
+              </button>
+            </div>
           </div>
         </div>
 

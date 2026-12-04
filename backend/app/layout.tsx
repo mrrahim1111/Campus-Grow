@@ -4,7 +4,7 @@ import "./globals.css";
 import AppShell from "@/components/AppShell";
 
 export const metadata: Metadata = {
-  title: "CampusGrow — Grow Beyond the Classroom.",
+  title: "CampusGrow — Grow Beyond the Campus.",
   description:
     "Your personal learning companion for your engineering journey.",
   icons: {

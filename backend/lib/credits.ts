@@ -19,14 +19,14 @@ export const PLAN_ALLOWANCES = {
     plan: "free" as const,
     label: "Free Starter",
     monthlyCredits: 60,
-    description: "Core Learning Hub access, 60 monthly AI credits across Mentor & starter Project Hub runs.",
+    description: "Core Learning Hub access, 60 monthly CG Points across AI Mentor & starter Project Hub runs.",
   },
   pro: {
     plan: "pro" as const,
     label: "CampusGrow Pro",
     monthlyCredits: 600,
     description:
-      "600 monthly AI credits — calibrated for ~3 substantial multi-file AI IDE projects (planning, generation, iterative edits & debug loops) plus extensive AI Mentor sessions.",
+      "600 monthly CG Points — calibrated for ~3 substantial multi-file AI IDE projects (planning, generation, iterative edits & debug loops) plus extensive AI Mentor sessions.",
   },
 };
 
@@ -90,7 +90,7 @@ export function estimateOperationCost(params: {
       maxCredits: est,
       modelLabel: model.label,
       complexity: base > 1 ? "moderate" : "standard",
-      explanation: `${base} base credit × ${multiplier}x (${model.label})`,
+      explanation: `${base} base CG Point${base === 1 ? "" : "s"} × ${multiplier}x (${model.label})`,
       requiresConfirmation: false,
     };
   }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import AmbientBackground from "@/components/AmbientBackground";
+import CGPointsIcon from "@/components/CGPointsIcon";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 
 interface WalletSnapshot {
@@ -112,13 +113,14 @@ export default function SubscriptionDashboardPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#B9E4C9]/50 dark:border-white/10 pb-5">
           <div>
             <span className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-[#0B7650] dark:text-emerald-300 border border-[#B9E4C9] dark:border-emerald-700/40">
-              💳 Credits &amp; Subscription Ledger
+              <CGPointsIcon className="w-3.5 h-3.5" />
+              <span>CG Points &amp; Subscription Ledger</span>
             </span>
             <h1 className="text-2xl sm:text-3xl font-black text-[#102B24] dark:text-white mt-2 tracking-tight">
-              AI Usage Credits &amp; Plan Management
+              CG Points &amp; Plan Management
             </h1>
             <p className="text-xs sm:text-sm text-[#557267] dark:text-slate-400 mt-1">
-              Shared atomic credit balance powering your Advanced AI Mentor and Project Hub Autonomous IDE Agent.
+              Shared atomic CG Points balance powering your AI Mentor and Project Hub Autonomous IDE Agent.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -179,11 +181,12 @@ export default function SubscriptionDashboardPage() {
             </p>
           </div>
 
-          {/* Available Credits */}
+          {/* Available CG Points */}
           <div className="rounded-3xl bg-white/90 dark:bg-slate-900/80 border border-[#B9E4C9]/70 dark:border-white/10 p-6 shadow-xs space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-[#557267] dark:text-slate-400">
-                Available Credits
+              <span className="text-xs font-bold uppercase tracking-wider text-[#557267] dark:text-slate-400 inline-flex items-center gap-1.5">
+                <CGPointsIcon className="w-3.5 h-3.5" />
+                <span>Available CG Points</span>
               </span>
               <span className="text-xs font-black text-[#16865A]">{pctRemaining}% Left</span>
             </div>
@@ -191,7 +194,7 @@ export default function SubscriptionDashboardPage() {
               <span className="text-3xl font-black font-mono text-[#102B24] dark:text-white">
                 {loading ? "..." : balance}
               </span>
-              <span className="text-xs text-[#557267] dark:text-slate-400">/ {allowance} monthly</span>
+              <span className="text-xs text-[#557267] dark:text-slate-400">/ {allowance} CG Points</span>
             </div>
             <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
               <div
@@ -201,11 +204,11 @@ export default function SubscriptionDashboardPage() {
             </div>
           </div>
 
-          {/* Credits Used */}
+          {/* CG Points Used */}
           <div className="rounded-3xl bg-white/90 dark:bg-slate-900/80 border border-[#B9E4C9]/70 dark:border-white/10 p-6 shadow-xs space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#557267] dark:text-slate-400">
-                Measured Usage
+                CG Points Usage
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[#557267] dark:text-slate-300">
                 Atomic Server Ledger
@@ -215,10 +218,10 @@ export default function SubscriptionDashboardPage() {
               <span className="text-3xl font-black font-mono text-[#102B24] dark:text-white">
                 {loading ? "..." : used}
               </span>
-              <span className="text-xs text-[#557267] dark:text-slate-400">credits used this cycle</span>
+              <span className="text-xs text-[#557267] dark:text-slate-400">CG Points used this cycle</span>
             </div>
             <p className="text-xs text-[#557267] dark:text-slate-400">
-              Lifetime total: <strong className="text-[#102B24] dark:text-white">{wallet?.lifetimeUsed ?? 0}</strong> credits
+              Lifetime total: <strong className="text-[#102B24] dark:text-white">{wallet?.lifetimeUsed ?? 0}</strong> CG Points
             </p>
           </div>
         </div>
@@ -265,7 +268,7 @@ export default function SubscriptionDashboardPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-white/10 space-y-2">
                 <p className="font-black text-[#557267] dark:text-slate-300 uppercase">Free Tier</p>
-                <p className="text-xl font-black text-[#102B24] dark:text-white">60 Credits / mo</p>
+                <p className="text-xl font-black text-[#102B24] dark:text-white">60 CG Points / mo</p>
                 <ul className="space-y-1 text-[#557267] dark:text-slate-400">
                   <li>✓ Complete Learning Hub Access</li>
                   <li>✓ Starter AI Mentor conversations</li>
@@ -274,7 +277,7 @@ export default function SubscriptionDashboardPage() {
               </div>
               <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border-2 border-[#16865A] space-y-2">
                 <p className="font-black text-[#0B7650] dark:text-emerald-300 uppercase">Pro Tier</p>
-                <p className="text-xl font-black text-[#102B24] dark:text-white">600 Credits / mo</p>
+                <p className="text-xl font-black text-[#102B24] dark:text-white">600 CG Points / mo</p>
                 <ul className="space-y-1 text-[#102B24] dark:text-slate-200">
                   <li>✓ ~3 full-stack AI IDE builds / mo</li>
                   <li>✓ Multi-step debug &amp; edit loops</li>
@@ -292,30 +295,30 @@ export default function SubscriptionDashboardPage() {
               >
                 {upgradeLoading
                   ? "Verifying Server Allocation..."
-                  : `Activate Pro Allocation (${billingCycle === "monthly" ? "₹129/mo" : "₹999/yr"}) →`}
+                  : `Get More CG Points — Pro (${billingCycle === "monthly" ? "₹129/mo" : "₹999/yr"}) →`}
               </button>
             ) : (
               <div className="p-3.5 rounded-2xl bg-emerald-100/80 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-emerald-900 dark:text-emerald-200 text-center">
-                ✓ CampusGrow Pro is active on your account (600 monthly credits).
+                ✓ CampusGrow Pro is active on your account (600 monthly CG Points).
               </div>
             )}
           </div>
 
-          {/* Transparent Credit Pricing Table */}
+          {/* Transparent CG Points Pricing Table */}
           <div className="rounded-3xl bg-white/95 dark:bg-slate-900/90 border border-[#B9E4C9]/80 dark:border-white/10 p-6 space-y-4 shadow-xs">
             <h2 className="text-lg font-black text-[#102B24] dark:text-white">
-              Transparent Operation Accounting
+              Transparent CG Points Accounting
             </h2>
             <p className="text-xs text-[#557267] dark:text-slate-400">
               Every operation uses an idempotency key so retries never double-charge. Failed model runs are automatically refunded.
             </p>
             <div className="divide-y divide-slate-100 dark:divide-white/10 text-xs">
               {[
-                { op: "AI Mentor Message", cost: "1–2 credits", note: "Depends on prompt length & model tier" },
-                { op: "Project Architecture Plan", cost: "5 credits", note: "Requirements analysis & file structure" },
-                { op: "Full Multi-File Project Build", cost: "15–35 credits", note: "Scaled to app complexity & verification" },
-                { op: "Targeted Follow-Up Edit", cost: "8–10 credits", note: "Reads existing files & applies diffs" },
-                { op: "Autonomous Debug & Fix Loop", cost: "6 credits", note: "Diagnoses build/test errors & patches" },
+                { op: "AI Mentor Message", cost: "1–2 CG Points", note: "Depends on prompt length & model tier" },
+                { op: "Project Architecture Plan", cost: "5 CG Points", note: "Requirements analysis & file structure" },
+                { op: "Full Multi-File Project Build", cost: "15–35 CG Points", note: "Scaled to app complexity & verification" },
+                { op: "Targeted Follow-Up Edit", cost: "8–10 CG Points", note: "Reads existing files & applies diffs" },
+                { op: "Autonomous Debug & Fix Loop", cost: "6 CG Points", note: "Diagnoses build/test errors & patches" },
               ].map((row) => (
                 <div key={row.op} className="py-2.5 flex items-center justify-between gap-4">
                   <div>
@@ -331,10 +334,10 @@ export default function SubscriptionDashboardPage() {
           </div>
         </div>
 
-        {/* Credit Usage History Ledger */}
+        {/* CG Points Usage History Ledger */}
         <div className="rounded-3xl bg-white/95 dark:bg-slate-900/90 border border-[#B9E4C9]/80 dark:border-white/10 p-6 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-black text-[#102B24] dark:text-white">Credit Usage History</h2>
+            <h2 className="text-lg font-black text-[#102B24] dark:text-white">CG Points Usage History</h2>
             <button
               type="button"
               onClick={fetchCredits}
@@ -346,7 +349,7 @@ export default function SubscriptionDashboardPage() {
 
           {transactions.length === 0 ? (
             <div className="py-10 text-center text-xs text-[#557267] dark:text-slate-400">
-              No credit transactions recorded yet. Ask the AI Mentor or generate a project in Project Hub to see live usage entries here.
+              No CG Points transactions recorded yet. Ask the AI Mentor or generate a project in Project Hub to see live usage entries here.
             </div>
           ) : (
             <div className="overflow-x-auto">
