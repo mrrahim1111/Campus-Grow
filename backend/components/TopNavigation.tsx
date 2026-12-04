@@ -162,15 +162,15 @@ export default function TopNavigation({ onOpenMobileMenu }: TopNavigationProps) 
             </button>
           )}
 
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 truncate">
+          <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-500 dark:text-slate-400 min-w-0">
             <Link
               href="/dashboard"
-              className="font-semibold text-[#0F1E28] dark:text-white hover:text-[#16865A] dark:hover:text-[#13C995] transition"
+              className="shrink-0 font-semibold text-[#0F1E28] dark:text-white hover:text-[#16865A] dark:hover:text-[#13C995] transition"
             >
               CampusGrow
             </Link>
-            <span>/</span>
-            <span className="text-[#0F1E28] dark:text-slate-200 font-semibold truncate">
+            <span className="hidden sm:inline">/</span>
+            <span className="hidden sm:inline text-[#0F1E28] dark:text-slate-200 font-semibold truncate">
               {pageContext}
             </span>
             <span className="hidden md:inline text-slate-300 dark:text-slate-600">·</span>
