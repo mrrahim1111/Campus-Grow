@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import AppSidebar from "@/components/AppSidebar";
 import TopNavigation from "@/components/TopNavigation";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -27,6 +28,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
   // Login, full-screen Onboarding/Assessment, and public Landing Page hide the app sidebar shell
   const noSidebarRoutes = ["/login", "/onboarding", "/assessment"];
   const hideSidebar = pathname === "/" || noSidebarRoutes.some((route) => pathname.startsWith(route));
@@ -41,8 +46,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/workspace");
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#E8F5E9] dark:bg-[#070E0C] text-[#102B24] dark:text-slate-100 flex flex-col lg:flex-row antialiased font-sans transition-colors duration-250">
-      <AppSidebar />
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#F6FAF8] dark:bg-[#08111E] text-[#0F1E28] dark:text-slate-100 flex flex-col lg:flex-row antialiased font-sans transition-colors duration-200">
+      <AppSidebar
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
       <div
         className={`flex-1 min-w-0 flex flex-col ${
           isIdeRoute
@@ -50,10 +58,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             : "lg:h-screen lg:overflow-y-auto overflow-x-hidden"
         }`}
       >
-        {!isIdeRoute && <TopNavigation />}
-        <main className="flex-1 min-w-0 flex flex-col">
-          {children}
-        </main>
+        {!isIdeRoute && (
+          <TopNavigation onOpenMobileMenu={() => setMobileMenuOpen(true)} />
+        )}
+        <main className="flex-1 min-w-0 flex flex-col">{children}</main>
       </div>
     </div>
   );

@@ -342,7 +342,7 @@ export default function AmbientBackground({
       )}
 
       {/* Soft translucent veil to ensure pristine text contrast */}
-      <div className="absolute inset-0 bg-[#E8F5E9]/30 dark:bg-transparent backdrop-blur-[0.5px]" />
+      <div className="absolute inset-0 bg-[#F6FAF8]/45 dark:bg-transparent backdrop-blur-[0.5px]" />
     </div>
   );
 

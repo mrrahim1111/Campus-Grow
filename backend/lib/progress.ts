@@ -49,6 +49,15 @@ export const STORAGE_COMPLETED_LESSONS = "completedLessons";
 export const STORAGE_LESSON_PROGRESS = "campusgrow_lesson_progress";
 export const STORAGE_DAILY_LOGS = "campusgrow_daily_progress";
 export const STORAGE_LESSON_STARTS = "campusgrow_lesson_starts";
+export const STORAGE_LAST_VISITED_LESSON = "campusgrow_last_visited_lesson";
+
+export interface LastVisitedLesson {
+  lessonId: string;
+  lessonTitle: string;
+  category: string;
+  trackName: string;
+  visitedAt: string;
+}
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -132,93 +141,41 @@ export const SLUG_TO_LESSON_ID: Record<string, string> = {
   "system-design-senior": "system-design-scalability"
 };
 
-// Default seed records for initial load so users have immediate rich day-to-day and overall progress
-function generateInitialRecords(): Record<string, LessonProgressRecord> {
-  // Deterministic seed timestamp ensures server SSR and client initial renders match identically
-  const baseTime = 1792000000000;
-  const end1 = new Date(baseTime);
-  const start1 = new Date(baseTime - 40 * 60 * 1000);
-  const end2 = new Date(baseTime - 24 * 60 * 60 * 1000);
-  const start2 = new Date(baseTime - 25 * 60 * 60 * 1000);
-  const end3 = new Date(baseTime - 48 * 60 * 60 * 1000);
-  const start3 = new Date(baseTime - 49 * 60 * 60 * 1000);
-
-  return {
-    "programming-fundamentals": {
-      lessonId: "programming-fundamentals",
-      lessonTitle: "Programming Fundamentals & IPO Logic",
-      category: "C Programming",
-      trackName: "Freshman Foundations (Year 1)",
-      dateStarted: start3.toISOString(),
-      dateStartedFormatted: formatFriendlyDateTime(start3),
-      dateEnded: end3.toISOString(),
-      dateEndedFormatted: formatFriendlyDateTime(end3),
-      durationMinutes: 45,
-      quizScore: 5,
-      quizTotal: 5,
-      quizPercentage: 100,
-      stars: 5,
-      performanceTier: "Mastery",
-      status: "completed"
-    },
-    "c-programming": {
-      lessonId: "c-programming",
-      lessonTitle: "Introduction to C & GCC Compilation",
-      category: "C Programming",
-      trackName: "Freshman Foundations (Year 1)",
-      dateStarted: start2.toISOString(),
-      dateStartedFormatted: formatFriendlyDateTime(start2),
-      dateEnded: end2.toISOString(),
-      dateEndedFormatted: formatFriendlyDateTime(end2),
-      durationMinutes: 40,
-      quizScore: 5,
-      quizTotal: 5,
-      quizPercentage: 100,
-      stars: 5,
-      performanceTier: "Mastery",
-      status: "completed"
-    },
-    "variables-data-types": {
-      lessonId: "variables-data-types",
-      lessonTitle: "Variables, Memory Types & Bit Limits",
-      category: "C Programming",
-      trackName: "Freshman Foundations (Year 1)",
-      dateStarted: start1.toISOString(),
-      dateStartedFormatted: formatFriendlyDateTime(start1),
-      dateEnded: end1.toISOString(),
-      dateEndedFormatted: formatFriendlyDateTime(end1),
-      durationMinutes: 38,
-      quizScore: 4,
-      quizTotal: 5,
-      quizPercentage: 80,
-      stars: 4,
-      performanceTier: "Proficient",
-      status: "completed"
-    }
-  };
-}
-
-// Read all progress records from localStorage
+// Read all real stored progress records from localStorage (never fabricates fake records)
 export function getLessonProgressMap(): Record<string, LessonProgressRecord> {
-  if (typeof window === "undefined") return generateInitialRecords();
+  if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem(STORAGE_LESSON_PROGRESS);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Object.keys(parsed).length > 0) return parsed;
-    }
-
-    // Check if completedLessons has items
-    const completedList: string[] = JSON.parse(localStorage.getItem(STORAGE_COMPLETED_LESSONS) || "[]");
-    const initial = generateInitialRecords();
-
-    // Ensure initial lessons are also in completedLessons
-    const combinedCompleted = Array.from(new Set([...completedList, ...Object.keys(initial)]));
-    localStorage.setItem(STORAGE_COMPLETED_LESSONS, JSON.stringify(combinedCompleted));
-    localStorage.setItem(STORAGE_LESSON_PROGRESS, JSON.stringify(initial));
-    return initial;
+    const parsed: Record<string, LessonProgressRecord> = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
-    return generateInitialRecords();
+    return {};
+  }
+}
+
+export function getLastVisitedLesson(): LastVisitedLesson | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_LAST_VISITED_LESSON);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.lessonId === "string" && parsed.lessonId.trim()) {
+      return parsed as LastVisitedLesson;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function getStartedLessonIds(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = localStorage.getItem(STORAGE_LESSON_STARTS);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
   }
 }
 
@@ -230,18 +187,27 @@ export function getAllCompletedLessonsProgress(): LessonProgressRecord[] {
     .sort((a, b) => new Date(b.dateEnded).getTime() - new Date(a.dateEnded).getTime());
 }
 
-// Record that a lesson was started
+// Record that a lesson was visited/started
 export function recordLessonStarted(lessonId: string, lessonTitle: string, category: string = "Core", trackName: string = "Engineering Track") {
   if (typeof window === "undefined") return;
   try {
+    const now = new Date().toISOString();
     const rawStarts = localStorage.getItem(STORAGE_LESSON_STARTS);
     const startsMap: Record<string, string> = rawStarts ? JSON.parse(rawStarts) : {};
 
     if (!startsMap[lessonId]) {
-      const now = new Date();
-      startsMap[lessonId] = now.toISOString();
+      startsMap[lessonId] = now;
       localStorage.setItem(STORAGE_LESSON_STARTS, JSON.stringify(startsMap));
     }
+
+    const lastVisited: LastVisitedLesson = {
+      lessonId,
+      lessonTitle,
+      category,
+      trackName,
+      visitedAt: now,
+    };
+    localStorage.setItem(STORAGE_LAST_VISITED_LESSON, JSON.stringify(lastVisited));
   } catch {
     // Ignore storage errors
   }
@@ -339,6 +305,18 @@ export function recordLessonCompleted(
         timeSpentMinutes: duration,
         completedAt: formatFriendlyDateTime(now)
       });
+
+      // 4. Record latest visited lesson metadata
+      localStorage.setItem(
+        STORAGE_LAST_VISITED_LESSON,
+        JSON.stringify({
+          lessonId,
+          lessonTitle,
+          category: quizData.category || "Engineering",
+          trackName: quizData.trackName || "Degree Curriculum",
+          visitedAt: now.toISOString(),
+        } satisfies LastVisitedLesson)
+      );
     } catch (e) {
       console.error("Error saving lesson completion:", e);
     }
@@ -396,10 +374,11 @@ function updateDailyLogForToday(item: DailyActivityItem) {
   }
 }
 
-// Generate recent 7 days day-to-day progress logs
+// Generate recent N days real progress logs (newest first, never fabricates study hours)
 export function getDailyProgressLogs(daysCount: number = 7): DailyProgressLog[] {
+  if (typeof window === "undefined") return [];
   try {
-    const raw = typeof window !== "undefined" ? localStorage.getItem(STORAGE_DAILY_LOGS) : null;
+    const raw = localStorage.getItem(STORAGE_DAILY_LOGS);
     const storedLogs: Record<string, DailyProgressLog> = raw ? JSON.parse(raw) : {};
     const result: DailyProgressLog[] = [];
     const now = new Date();
@@ -412,82 +391,28 @@ export function getDailyProgressLogs(daysCount: number = 7): DailyProgressLog[] 
       if (storedLogs[key]) {
         result.push({
           ...storedLogs[key],
-          isToday
+          dayName: DAYS[targetDate.getDay()],
+          dayShort: DAYS_SHORT[targetDate.getDay()],
+          dateFormatted: `${MONTHS[targetDate.getMonth()]} ${targetDate.getDate()}, ${targetDate.getFullYear()}`,
+          fullDayLabel: formatFriendlyDate(targetDate),
+          isToday,
         });
       } else {
-        // Synthesize day entry
-        let lessons: DailyActivityItem[] = [];
-        let studyMinutes = 0;
-        let stars = 0;
-        let goalMet = false;
-        let status = "Rest / Preparation";
-
-        // Provide realistic initial history for yesterday & 2 days ago
-        if (i === 1) {
-          lessons = [
-            {
-              lessonId: "c-programming",
-              lessonTitle: "Introduction to C & GCC",
-              stars: 5,
-              quizScore: "5/5 (100%)",
-              timeSpentMinutes: 40,
-              completedAt: formatFriendlyDateTime(targetDate)
-            }
-          ];
-          studyMinutes = 40;
-          stars = 5;
-          goalMet = true;
-          status = "Daily Target Achieved ✓";
-        } else if (i === 2) {
-          lessons = [
-            {
-              lessonId: "programming-fundamentals",
-              lessonTitle: "Programming Fundamentals",
-              stars: 5,
-              quizScore: "5/5 (100%)",
-              timeSpentMinutes: 45,
-              completedAt: formatFriendlyDateTime(targetDate)
-            }
-          ];
-          studyMinutes = 45;
-          stars = 5;
-          goalMet = true;
-          status = "Streak Maintained 🔥";
-        } else if (i === 0) {
-          // Today
-          lessons = [
-            {
-              lessonId: "variables-data-types",
-              lessonTitle: "Variables & Memory Types",
-              stars: 4,
-              quizScore: "4/5 (80%)",
-              timeSpentMinutes: 38,
-              completedAt: formatFriendlyDateTime(targetDate)
-            }
-          ];
-          studyMinutes = 38;
-          stars = 4;
-          goalMet = true;
-          status = "Active Today ⚡";
-        }
-
-        const log: DailyProgressLog = {
+        result.push({
           date: key,
           dayName: DAYS[targetDate.getDay()],
           dayShort: DAYS_SHORT[targetDate.getDay()],
           dateFormatted: `${MONTHS[targetDate.getMonth()]} ${targetDate.getDate()}, ${targetDate.getFullYear()}`,
           fullDayLabel: formatFriendlyDate(targetDate),
           isToday,
-          lessonsCompleted: lessons,
-          studyTimeMinutes: studyMinutes,
-          quizzesTaken: lessons.length,
-          averageQuizScore: stars > 0 ? 95 : 0,
-          starsEarned: stars,
-          goalMet,
-          statusText: status
-        };
-
-        result.push(log);
+          lessonsCompleted: [],
+          studyTimeMinutes: 0,
+          quizzesTaken: 0,
+          averageQuizScore: 0,
+          starsEarned: 0,
+          goalMet: false,
+          statusText: isToday ? "No activity logged today" : "No sessions logged",
+        });
       }
     }
 
@@ -586,7 +511,7 @@ export function getMilestonePerformance(
   };
 }
 
-// Summary statistics for Overall Progress
+// Summary statistics for Overall Progress (strictly computed from real records)
 export function getOverallProgressStats(): {
   completedCount: number;
   totalLessons: number;
@@ -597,21 +522,33 @@ export function getOverallProgressStats(): {
   totalStudyMinutes: number;
 } {
   const records = getAllCompletedLessonsProgress();
-  const dailyLogs = getDailyProgressLogs(7);
+  const dailyLogs = getDailyProgressLogs(30);
 
   const completedCount = records.length;
   const totalLessons = 20;
   const percentage = Math.min(100, Math.round((completedCount / totalLessons) * 100));
 
-  const totalScore = records.reduce((acc, curr) => acc + curr.quizPercentage, 0);
-  const avgQuizScore = completedCount > 0 ? Math.round(totalScore / completedCount) : 95;
+  const quizRecords = records.filter((r) => r.quizTotal > 0);
+  const totalScore = quizRecords.reduce((acc, curr) => acc + curr.quizPercentage, 0);
+  const avgQuizScore = quizRecords.length > 0 ? Math.round(totalScore / quizRecords.length) : 0;
   const fiveStarCount = records.filter((r) => r.stars >= 5).length;
-  const totalStudyMinutes = records.reduce((acc, curr) => acc + curr.durationMinutes, 0);
 
-  // Calculate current streak
+  const lessonMinutes = records.reduce((acc, curr) => acc + curr.durationMinutes, 0);
+  const checkInMinutes = dailyLogs.reduce((acc, day) => {
+    const manualOnly = day.lessonsCompleted
+      .filter((item) => item.lessonId === "daily-practice")
+      .reduce((s, item) => s + item.timeSpentMinutes, 0);
+    return acc + manualOnly;
+  }, 0);
+  const totalStudyMinutes = lessonMinutes + checkInMinutes;
+
+  // Calculate consecutive streak ending today (or yesterday if today not logged yet)
   let streak = 0;
-  for (const log of dailyLogs) {
-    if (log.goalMet || log.lessonsCompleted.length > 0) {
+  const startIndex =
+    dailyLogs[0] && (dailyLogs[0].goalMet || dailyLogs[0].lessonsCompleted.length > 0) ? 0 : 1;
+  for (let i = startIndex; i < dailyLogs.length; i++) {
+    const log = dailyLogs[i];
+    if (log && (log.goalMet || log.lessonsCompleted.length > 0)) {
       streak++;
     } else {
       break;
@@ -624,7 +561,7 @@ export function getOverallProgressStats(): {
     percentage,
     avgQuizScore,
     fiveStarCount,
-    currentStreakDays: Math.max(streak, 3), // baseline active habit
-    totalStudyMinutes: totalStudyMinutes || 123
+    currentStreakDays: streak,
+    totalStudyMinutes,
   };
 }

@@ -1,9 +1,7 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { createClient } from "@/lib/supabase/client";
 import { useSupabaseUser } from "@/hooks/useSupabaseUser";
 import UpgradeModal from "@/components/UpgradeModal";
@@ -12,11 +10,19 @@ import {
   getDailyProgressLogs,
   getAllCompletedLessonsProgress,
   getOverallProgressStats,
+  getLastVisitedLesson,
+  getStartedLessonIds,
   logDailyCheckIn,
   DailyProgressLog,
   LessonProgressRecord,
-  formatFriendlyDate,
+  LastVisitedLesson,
 } from "@/lib/progress";
+import {
+  resolveContinueLearning,
+  computeSkillDevelopment,
+  computeWeeklyActivity,
+  computeLearningRecommendations,
+} from "@/lib/dashboardData";
 
 export interface CampusBadge {
   id: string;
@@ -32,203 +38,70 @@ export interface CampusBadge {
   skills: string[];
 }
 
-const INITIAL_BADGES: CampusBadge[] = [
-  {
-    id: "c11-master",
-    title: "C11 Systems Master",
-    tier: "Gold",
-    category: "Systems",
-    icon: "🥇",
-    description: "Demonstrated master-level proficiency in C11 pointer semantics, heap allocators, and memory layout.",
-    requirement: "Complete C Pointer Safety & Dynamic Array Allocation task with 0 memory leaks.",
-    isOwned: true,
-    unlockedAt: "Nov 12, 2026",
-    progressPercent: 100,
-    skills: ["Pointers", "Valgrind", "C11", "Heap"],
-  },
-  {
-    id: "consistency-champ",
-    title: "Consistency Champion",
-    tier: "Gold",
-    category: "Habit",
-    icon: "🔥",
-    description: "Maintained a continuous daily learning streak in engineering coursework for 3+ consecutive days.",
-    requirement: "Log daily study check-in for 3 consecutive days.",
-    isOwned: true,
-    unlockedAt: "Nov 14, 2026",
-    progressPercent: 100,
-    skills: ["Discipline", "Daily Check-in", "Study Streak"],
-  },
-  {
-    id: "quiz-perfectionist",
-    title: "100% Quiz Perfectionist",
-    tier: "Gold",
-    category: "Academics",
-    icon: "🧠",
-    description: "Scored full marks on three consecutive engineering module quizzes with zero incorrect submissions.",
-    requirement: "Achieve 100% score on 3 curriculum assessments.",
-    isOwned: true,
-    unlockedAt: "Nov 10, 2026",
-    progressPercent: 100,
-    skills: ["Computer Architecture", "Logic", "Assessments"],
-  },
-  {
-    id: "speed-coder",
-    title: "Speed Coder",
-    tier: "Silver",
-    category: "Projects",
-    icon: "⚡",
-    description: "Completed an algorithmic problem and passed all unit test cases in under 15 minutes.",
-    requirement: "Solve any project challenge in under 15 minutes.",
-    isOwned: true,
-    unlockedAt: "Nov 08, 2026",
-    progressPercent: 100,
-    skills: ["Problem Solving", "Time Complexity", "Fast Syntax"],
-  },
-  {
-    id: "cloud-builder",
-    title: "Cloud Studio Builder",
-    tier: "Platinum",
-    category: "Projects",
-    icon: "🚀",
-    description: "Built, compiled, and committed 4 production-grade engineering applications in Project Hub IDE.",
-    requirement: "Commit 4 distinct software repositories in Project Hub.",
-    isOwned: true,
-    unlockedAt: "Nov 15, 2026",
-    progressPercent: 100,
-    skills: ["Project Hub", "Git Commits", "Full Stack", "C Projects"],
-  },
-  {
-    id: "portfolio-star",
-    title: "Portfolio Star",
-    tier: "Platinum",
-    category: "Career",
-    icon: "🌟",
-    description: "Created a recruiter-verified public portfolio with verified code projects and ATS resume score.",
-    requirement: "Generate and publish your public student engineering profile.",
-    isOwned: true,
-    unlockedAt: "Nov 13, 2026",
-    progressPercent: 100,
-    skills: ["ATS Resume", "Public Portfolio", "Recruiter Ready"],
-  },
-  {
-    id: "memory-guardian",
-    title: "Memory Safety Guardian",
-    tier: "Silver",
-    category: "Systems",
-    icon: "🛡️",
-    description: "Successfully detected, debugged, and fixed dangling pointers and buffer overflows in systems code.",
-    requirement: "Complete the C Pointer Safety Task and submit clean Valgrind output.",
-    isOwned: false,
-    progressPercent: 65,
-    skills: ["Valgrind", "Memory Leaks", "AddressSanitizer"],
-  },
-  {
-    id: "tree-architect",
-    title: "Binary Tree Architect",
-    tier: "Diamond",
-    category: "Algorithms",
-    icon: "💎",
-    description: "Engineered balanced binary search trees with logarithmic traversal, rotations, and node deletions.",
-    requirement: "Complete the Binary Search Tree Self-Balancing task.",
-    isOwned: false,
-    progressPercent: 50,
-    skills: ["BST", "AVL Trees", "Tree Traversal", "O(log N)"],
-  },
-  {
-    id: "faang-ready",
-    title: "FAANG SDE Ready",
-    tier: "Diamond",
-    category: "Career",
-    icon: "🎙️",
-    description: "Cleared the AI Mock Interview simulation with an 85%+ score in algorithmic problem solving and system clarity.",
-    requirement: "Complete a full 30-minute AI Technical Mock Interview session.",
-    isOwned: false,
-    progressPercent: 40,
-    skills: ["Data Structures", "Live Coding", "Interview AI", "System Design"],
-  },
-  {
-    id: "algorithms-olympian",
-    title: "Algorithms Olympian",
-    tier: "Diamond",
-    category: "Algorithms",
-    icon: "🎯",
-    description: "Mastered Dynamic Programming, Divide-and-Conquer, and Greedy algorithms across 50+ challenge sets.",
-    requirement: "Solve 50 algorithm problems in Quiz Center & Learning Hub.",
-    isOwned: false,
-    progressPercent: 35,
-    skills: ["Dynamic Programming", "Graph Theory", "Backtracking"],
-  },
-  {
-    id: "system-architect",
-    title: "Scalable System Architect",
-    tier: "Diamond",
-    category: "Systems",
-    icon: "🏗️",
-    description: "Designed a distributed microservice cache system handling high concurrency and race prevention.",
-    requirement: "Build and deploy the LRU Cache architecture project in Cloud Studio.",
-    isOwned: false,
-    progressPercent: 20,
-    skills: ["Concurrency", "LRU Cache", "Threading", "Distributed"],
-  },
-  {
-    id: "degree-scholar",
-    title: "Top 1% Degree Scholar",
-    tier: "Platinum",
-    category: "Academics",
-    icon: "🎓",
-    description: "Achieved top 1% percentile across all syllabus subjects with a 98%+ overall engineering exam grade.",
-    requirement: "Complete all 20 syllabus modules in your engineering degree track.",
-    isOwned: false,
-    progressPercent: 15,
-    skills: ["Curriculum Mastery", "Top Ranker", "Degree Complete"],
-  },
-];
+interface RecentIdeProject {
+  id: string;
+  title: string;
+  primary_language: string;
+  status: string;
+  updated_at: string;
+}
+
+interface DiagnosticSnapshot {
+  score?: number;
+  total?: number;
+  percentage?: number;
+  tier?: string;
+  weakAreas?: string[];
+}
+
+function formatStudyDuration(totalMinutes: number): string {
+  if (!totalMinutes || totalMinutes <= 0) return "0m";
+  if (totalMinutes < 60) return `${totalMinutes}m`;
+  const hrs = Math.floor(totalMinutes / 60);
+  const mins = totalMinutes % 60;
+  return mins > 0 ? `${hrs}h ${mins}m` : `${hrs}h`;
+}
 
 export default function DashboardPage() {
-  const router = useRouter();
-  const { user, profile, isPro } = useSupabaseUser();
+  const { user, profile, isPro, loading: authLoading } = useSupabaseUser();
 
-  // Student details
+  // Student identity
   const [studentName, setStudentName] = useState("Learner");
   const [studentYear, setStudentYear] = useState("1st Year");
-  const [studentBranch, setStudentBranch] = useState("CAI");
-  const [studentAvatar, setStudentAvatar] = useState<string>(
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80"
-  );
-  const [upgradeOpen, setUpgradeOpen] = useState(false);
-  const [selectedFeatureForUpgrade, setSelectedFeatureForUpgrade] = useState("CampusGrow Pro");
+  const [studentBranch, setStudentBranch] = useState("CSE");
+  const [studentGoal, setStudentGoal] = useState("Placement Prep");
+  const [studentInterests, setStudentInterests] = useState<string[]>([]);
+
+  // Telemetry & Loading states
+  const [mounted, setMounted] = useState(false);
+  const [creditsLoading, setCreditsLoading] = useState(true);
   const [creditBalance, setCreditBalance] = useState<number | null>(null);
   const [creditPlan, setCreditPlan] = useState<string>("free");
+  const [recentProjects, setRecentProjects] = useState<RecentIdeProject[]>([]);
+  const [diagnosticData, setDiagnosticData] = useState<DiagnosticSnapshot | null>(null);
 
-  // Progress state
+  // Real progress state
   const [dailyLogs, setDailyLogs] = useState<DailyProgressLog[]>([]);
   const [completedLessonsList, setCompletedLessonsList] = useState<LessonProgressRecord[]>([]);
+  const [lastVisited, setLastVisited] = useState<LastVisitedLesson | null>(null);
+  const [startedLessonIds, setStartedLessonIds] = useState<Record<string, string>>({});
   const [overallStats, setOverallStats] = useState({
-    completedCount: 3,
+    completedCount: 0,
     totalLessons: 20,
-    percentage: 15,
-    avgQuizScore: 95,
-    fiveStarCount: 2,
-    currentStreakDays: 3,
-    totalStudyMinutes: 123,
+    percentage: 0,
+    avgQuizScore: 0,
+    fiveStarCount: 0,
+    currentStreakDays: 0,
+    totalStudyMinutes: 0,
   });
   const [checkedInToday, setCheckedInToday] = useState(false);
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(6); // Today (rightmost in 7-day chart)
+
+  // Modals preserved
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
-
-  // Interactive Weekly Chart Selected Day
-  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(5); // default Friday
-
-  // Active Bottom Tab: "milestones" vs "recent"
-  const [activeBottomTab, setActiveBottomTab] = useState<"milestones" | "recent">("milestones");
-
-  // Badges State & Modal
-  const [badges, setBadges] = useState<CampusBadge[]>(INITIAL_BADGES);
   const [showBadgesModal, setShowBadgesModal] = useState(false);
   const [badgesFilter, setBadgesFilter] = useState<"all" | "owned" | "locked">("all");
-
-  // Selected Skills Track in the Mastery Breakdown Graph
-  const [selectedSkillTrack, setSelectedSkillTrack] = useState<number>(0);
 
   const refreshProgressData = () => {
     try {
@@ -236,26 +109,24 @@ export default function DashboardPage() {
       setDailyLogs(logs);
       const completedRecords = getAllCompletedLessonsProgress();
       setCompletedLessonsList(completedRecords);
+      setLastVisited(getLastVisitedLesson());
+      setStartedLessonIds(getStartedLessonIds());
       const stats = getOverallProgressStats();
       setOverallStats(stats);
 
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const hasTodayLog = logs.some(
-        (l) => l.date === todayStr && (l.goalMet || l.lessonsCompleted.length > 0)
+      const todayLog = logs[0];
+      const hasTodayLog = Boolean(
+        todayLog && (todayLog.goalMet || todayLog.lessonsCompleted.length > 0)
       );
       setCheckedInToday(hasTodayLog);
     } catch {
-      // Ignore
+      // Ignore storage read errors
     }
   };
 
-  const handleCheckInToday = () => {
-    logDailyCheckIn();
-    setCheckedInToday(true);
-    refreshProgressData();
-  };
-
   useEffect(() => {
+    setMounted(true);
+
     try {
       const saved = localStorage.getItem("studentData");
       if (saved) {
@@ -263,37 +134,47 @@ export default function DashboardPage() {
         if (parsed.name?.trim()) setStudentName(parsed.name.trim());
         if (parsed.year?.trim()) setStudentYear(parsed.year.trim());
         if (parsed.branch?.trim()) setStudentBranch(parsed.branch.trim().toUpperCase());
+        if (parsed.goal?.trim()) setStudentGoal(parsed.goal.trim());
+        if (Array.isArray(parsed.interests)) setStudentInterests(parsed.interests);
       }
-      const savedAvatar = localStorage.getItem("studentAvatar");
-      if (savedAvatar) {
-        setStudentAvatar(savedAvatar);
-      }
-      const savedBadges = localStorage.getItem("campusgrow_user_badges");
-      if (savedBadges) {
-        setBadges(JSON.parse(savedBadges));
+      const diagRaw = localStorage.getItem("diagnosticAssessment");
+      if (diagRaw) {
+        const parsedDiag = JSON.parse(diagRaw);
+        if (parsedDiag && typeof parsedDiag === "object") {
+          setDiagnosticData(parsedDiag);
+        }
       }
     } catch {
-      // ignore
+      // Ignore storage parse error
     }
 
     refreshProgressData();
 
+    // Load authenticated profile & latest diagnostic from Supabase when available
     try {
       const supabase = createClient();
-      supabase.auth.getUser().then(({ data: { user } }) => {
-        if (user) {
-          const metaName = user.user_metadata?.name;
-          if (metaName) setStudentName(metaName);
-          const metaAvatar = user.user_metadata?.avatar_url;
-          if (metaAvatar && !localStorage.getItem("studentAvatar")) {
-            setStudentAvatar(metaAvatar);
-          }
-        }
+      supabase.auth.getUser().then(({ data: { user: authUser } }) => {
+        if (!authUser) return;
+        const metaName = authUser.user_metadata?.name;
+        if (metaName) setStudentName(metaName);
+
+        supabase
+          .from("assessments")
+          .select("score, total, percentage, tier")
+          .eq("user_id", authUser.id)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .then(({ data }) => {
+            if (data && data[0]) {
+              setDiagnosticData(data[0]);
+            }
+          });
       });
     } catch {
-      // ignore
+      // Ignore auth error
     }
 
+    // Load real credit balance
     fetch("/api/credits", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -303,836 +184,905 @@ export default function DashboardPage() {
         }
       })
       .catch(() => {
-        // ignore telemetry load error
+        // Ignore telemetry error
+      })
+      .finally(() => setCreditsLoading(false));
+
+    // Load real Project Hub saved projects
+    fetch("/api/project-hub/projects", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.projects)) {
+          setRecentProjects(data.projects.slice(0, 3));
+        }
+      })
+      .catch(() => {
+        // Ignore unauthenticated/unavailable projects
       });
   }, []);
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setStudentAvatar(reader.result);
-        try {
-          localStorage.setItem("studentAvatar", reader.result);
-        } catch {
-          // ignore quota error
-        }
-      }
-    };
-    reader.readAsDataURL(file);
+  const handleCheckInToday = () => {
+    logDailyCheckIn("Daily learning session check-in");
+    setCheckedInToday(true);
+    refreshProgressData();
   };
 
-  // Today's computed progress
-  const todayLog = dailyLogs.find((l) => l.isToday) || dailyLogs[0];
-  const todayMinutes = todayLog?.studyTimeMinutes || (checkedInToday ? 45 : 0);
+  // Resolve authentic display metadata
+  const effectiveName =
+    profile?.name?.trim() ||
+    (user?.user_metadata?.name as string | undefined)?.trim() ||
+    studentName;
+  const effectiveBranch = profile?.branch?.trim().toUpperCase() || studentBranch;
+  const effectiveYear = profile?.year?.trim() || studentYear;
 
-  // Month computed progress
-  const currentMonthName = new Date().toLocaleString("default", { month: "long" });
-  const monthStudyHours = (
-    Math.max(14.5, overallStats.totalStudyMinutes / 60 + (checkedInToday ? 0.75 : 0))
-  ).toFixed(1);
-  const monthLessonsCount = completedLessonsList.length + 9;
-  const monthTargetPercent = Math.min(100, Math.round((monthLessonsCount / 18) * 100));
+  // Derived real metrics & recommendations
+  const continueState = useMemo(
+    () =>
+      resolveContinueLearning({
+        branch: effectiveBranch,
+        year: effectiveYear,
+        goal: studentGoal,
+        interests: studentInterests,
+        completedRecords: completedLessonsList,
+        lastVisited,
+      }),
+    [effectiveBranch, effectiveYear, studentGoal, studentInterests, completedLessonsList, lastVisited]
+  );
 
-  // Total all-time hours spent
-  const totalStudyHours = (
-    Math.max(18.5, overallStats.totalStudyMinutes / 60 + 12)
-  ).toFixed(1);
+  const skillSummary = useMemo(
+    () =>
+      computeSkillDevelopment({
+        completedRecords: completedLessonsList,
+        startedLessonIds,
+        diagnosticAssessment: diagnosticData,
+      }),
+    [completedLessonsList, startedLessonIds, diagnosticData]
+  );
 
-  // Weekly study data for the interactive bar chart
-  const weeklyStudyData = [
-    { day: "Sun", hours: 1.8, lessons: 1, topic: "Pointers & Arrays" },
-    { day: "Mon", hours: 2.5, lessons: 2, topic: "Dynamic Memory Heap" },
-    { day: "Tue", hours: 1.4, lessons: 1, topic: "Bitwise Operators" },
-    { day: "Wed", hours: 3.2, lessons: 2, topic: "Singly Linked Lists" },
-    { day: "Thu", hours: 2.1, lessons: 1, topic: "Doubly Linked Lists" },
-    { day: "Fri", hours: 4.5, lessons: 3, topic: "LRU Cache Architecture" },
-    { day: "Sat", hours: todayMinutes / 60 || 2.4, lessons: 2, topic: "Binary Search Trees" },
-  ];
+  const weeklyPoints = useMemo(() => computeWeeklyActivity(dailyLogs), [dailyLogs]);
 
-  // Engineering Milestones (Clean, verified badges)
-  const curriculumMilestones = [
-    {
-      id: "m1",
-      icon: "🥇",
-      title: "C & Systems Programming Foundations",
-      status: "Completed ✓",
-      badgeColor: "bg-emerald-100 text-[#0B7650] border-emerald-300",
-      description: "Pointers, heap allocation, bit manipulation & GCC compilation.",
-      metric: "5/5 Stars • 100% Mastery",
-    },
-    {
-      id: "m2",
-      icon: "🥈",
-      title: "Core Data Structures & Algorithms",
-      status: "In Progress (84%)",
-      badgeColor: "bg-blue-100 text-blue-800 border-blue-300",
-      description: "Linked lists, stacks, queues, trees & Big-O asymptotic analysis.",
-      metric: "4/5 Stars • Proficient",
-    },
-    {
-      id: "m3",
-      icon: "🚀",
-      title: "Autonomous Software & Cloud Studio",
-      status: "4 Projects Built",
-      badgeColor: "bg-amber-100 text-amber-800 border-amber-300",
-      description: "Calculator CLI, Grade System, Banking Ledger & LRU Cache.",
-      metric: "4 Milestone Builds",
-    },
-    {
-      id: "m4",
-      icon: "🎯",
-      title: "Placement Mocks & Industry SDE",
-      status: "Target (₹18-32 LPA)",
-      badgeColor: "bg-purple-100 text-purple-800 border-purple-300",
-      description: "FAANG SDE technical interview simulator & ATS resume scoring.",
-      metric: "Ready for Round 1",
-    },
-  ];
+  const recommendations = useMemo(
+    () =>
+      computeLearningRecommendations({
+        branch: effectiveBranch,
+        year: effectiveYear,
+        goal: studentGoal,
+        interests: studentInterests,
+        completedRecords: completedLessonsList,
+        activeLessonId: continueState.lessonId,
+      }),
+    [effectiveBranch, effectiveYear, studentGoal, studentInterests, completedLessonsList, continueState.lessonId]
+  );
+
+  // Real weekly totals & monthly goal computed directly from actual logs
+  const weeklyTotalMinutes = weeklyPoints.reduce((acc, p) => acc + p.minutes, 0);
+  const maxWeeklyMinutes = Math.max(30, ...weeklyPoints.map((p) => p.minutes));
+  const selectedDay = weeklyPoints[selectedDayIdx] || weeklyPoints[weeklyPoints.length - 1];
+
+  const currentMonthName = useMemo(
+    () => new Date().toLocaleString("default", { month: "long" }),
+    []
+  );
+  const currentMonthPrefix = useMemo(() => new Date().toISOString().slice(0, 7), []);
+  const monthCompletedCount = useMemo(
+    () =>
+      completedLessonsList.filter((rec) =>
+        (rec.dateEnded || "").startsWith(currentMonthPrefix)
+      ).length,
+    [completedLessonsList, currentMonthPrefix]
+  );
+  const monthTargetGoal = 12;
+  const monthTargetPercent = Math.min(
+    100,
+    Math.round((monthCompletedCount / monthTargetGoal) * 100)
+  );
+  const monthMinutes = useMemo(
+    () =>
+      completedLessonsList
+        .filter((rec) => (rec.dateEnded || "").startsWith(currentMonthPrefix))
+        .reduce((acc, r) => acc + r.durationMinutes, 0),
+    [completedLessonsList, currentMonthPrefix]
+  );
+
+  // Dynamic milestones/badges derived honestly from student records
+  const badges: CampusBadge[] = useMemo(() => {
+    const cCount = overallStats.completedCount;
+    const streak = overallStats.currentStreakDays;
+    const fiveStars = overallStats.fiveStarCount;
+    const projCount = recentProjects.length;
+    const hasDiagnostic = Boolean(diagnosticData);
+
+    return [
+      {
+        id: "first-lesson",
+        title: "First Module Mastered",
+        tier: "Silver",
+        category: "Academics",
+        icon: "🎯",
+        description: "Complete your first structured engineering lesson and knowledge check.",
+        requirement: "Complete 1 lesson in Learning Hub.",
+        isOwned: cCount >= 1,
+        progressPercent: Math.min(100, cCount * 100),
+        skills: ["Core Foundations", "Active Recall"],
+      },
+      {
+        id: "consistency-3",
+        title: "Consistency Spark",
+        tier: "Gold",
+        category: "Habit",
+        icon: "🔥",
+        description: "Maintain daily engineering practice across 3 consecutive days.",
+        requirement: "Reach a 3-day learning streak.",
+        isOwned: streak >= 3,
+        progressPercent: Math.min(100, Math.round((streak / 3) * 100)),
+        skills: ["Daily Habit", "Momentum"],
+      },
+      {
+        id: "quiz-mastery",
+        title: "Assessment Ace",
+        tier: "Gold",
+        category: "Academics",
+        icon: "🧠",
+        description: "Achieve top-tier quiz mastery across an engineering module.",
+        requirement: "Earn 5/5 rating on any lesson quiz.",
+        isOwned: fiveStars >= 1,
+        progressPercent: Math.min(100, fiveStars * 100),
+        skills: ["Precision", "Debugging", "Code Tracing"],
+      },
+      {
+        id: "ide-builder",
+        title: "Project Hub Builder",
+        tier: "Platinum",
+        category: "Projects",
+        icon: "🚀",
+        description: "Build and save a real multi-file project inside Project Hub IDE.",
+        requirement: "Create and save 1 project in Project Hub.",
+        isOwned: projCount >= 1,
+        progressPercent: Math.min(100, projCount * 100),
+        skills: ["Architecture", "IDE Agent", "Testing"],
+      },
+      {
+        id: "diagnostic-calibrated",
+        title: "Skill Baseline Calibrated",
+        tier: "Silver",
+        category: "Career",
+        icon: "🧭",
+        description: "Establish an engineering readiness baseline via diagnostic evaluation.",
+        requirement: "Complete the Diagnostic Skill Assessment.",
+        isOwned: hasDiagnostic,
+        progressPercent: hasDiagnostic ? 100 : 0,
+        skills: ["Self-Assessment", "Roadmap Alignment"],
+      },
+      {
+        id: "curriculum-scholar",
+        title: "Track Finisher",
+        tier: "Diamond",
+        category: "Systems",
+        icon: "💎",
+        description: "Complete 10 core engineering lessons across CS tracks.",
+        requirement: "Complete 10 lessons in Learning Hub.",
+        isOwned: cCount >= 10,
+        progressPercent: Math.min(100, Math.round((cCount / 10) * 100)),
+        skills: ["CS Fundamentals", "Depth", "Consistency"],
+      },
+    ];
+  }, [overallStats, recentProjects.length, diagnosticData]);
+
+  const ownedBadgesCount = badges.filter((b) => b.isOwned).length;
+  const recentCompleted = completedLessonsList.slice(0, 4);
 
   return (
     <AmbientBackground intensity="dashboard">
-      <div className="min-h-screen p-3 sm:p-6 lg:p-8 flex items-center justify-center">
-        {/* ── MAIN DASHBOARD CONTAINER (Pinterest Clean Bento Card) ────── */}
-        <div className="w-full max-w-[1320px] bg-white rounded-[36px] shadow-[0_20px_60px_-15px_rgba(16,43,36,0.08)] border border-[#B9E4C9]/70 p-5 sm:p-8 space-y-6">
-          
-          {/* ── 1. CLEAN TOP GREETING HEADER ────────────────────────── */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-            <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-[#0B7650] border border-emerald-300">
-                  {studentBranch} Engineering • {studentYear}
-                </span>
-                {isPro && (
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
-                    ★ PRO
-                  </span>
-                )}
-              </div>
-              <h1 className="text-xl sm:text-2xl font-black text-[#102B24] tracking-tight">
-                Welcome back, {studentName}! 👋
-              </h1>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Upgrade to PRO Button */}
-              {!isPro && (
-                <Link
-                  href="/#pricing"
-                  className="px-4 py-2 rounded-full text-xs font-black bg-gradient-to-r from-amber-500 via-amber-600 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white shadow-xs hover:shadow-md transition active:scale-95 flex items-center gap-1.5 cursor-pointer ring-2 ring-amber-300/40"
-                  title="Upgrade to CampusGrow PRO for unlimited AI, compiler sandboxes and mock interviews"
-                >
-                  <span className="text-sm">💎</span>
-                  <span>Upgrade to PRO</span>
-                </Link>
+      <div className="w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-8">
+        {/* ── 1. WELCOME SECTION ─────────────────────────────────────────── */}
+        <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 pt-1">
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#16865A] dark:text-[#13C995]">
+              {effectiveBranch} Engineering · {effectiveYear}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F1E28] dark:text-white">
+              {authLoading && !mounted ? (
+                <span className="inline-block h-8 w-56 rounded-lg bg-slate-200/70 dark:bg-white/10 animate-pulse" />
+              ) : (
+                `Welcome back, ${effectiveName}`
               )}
-
-              {/* Daily Check-In */}
+            </h1>
+            <p className="text-sm text-[#4B6370] dark:text-slate-400 max-w-xl">
+              {continueState.mode === "continue"
+                ? `Active in ${continueState.subject} — pick up cleanly where you left off or review your progress.`
+                : `Your ${effectiveBranch} workspace is ready. Start your first guided module or ask AI Mentor to plan today's study session.`}
+            </p>
+            <div className="pt-2 flex flex-wrap items-center gap-3">
               <button
+                type="button"
                 onClick={handleCheckInToday}
                 disabled={checkedInToday}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition shadow-2xs flex items-center gap-1.5 ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
                   checkedInToday
-                    ? "bg-emerald-50 text-[#0B7650] border border-emerald-300 cursor-default"
-                    : "bg-[#16865A] hover:bg-[#0B7650] text-white cursor-pointer shadow-xs active:scale-95"
+                    ? "bg-emerald-50 dark:bg-[#13C995]/15 text-[#0B7650] dark:text-[#13C995] border border-emerald-200/80 dark:border-[#13C995]/30 cursor-default"
+                    : "bg-[#16865A] hover:bg-[#0B7650] dark:bg-[#13C995] dark:hover:bg-[#10B981] text-white dark:text-[#08111E] shadow-xs"
                 }`}
               >
-                <span>⚡ {checkedInToday ? "Checked In" : "Daily Check-In"}</span>
-                <span className="bg-white/20 text-current px-1.5 py-0.2 rounded-full font-mono text-[10px]">
-                  {overallStats.currentStreakDays}d streak
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                <span>
+                  {checkedInToday
+                    ? `Checked in today · ${overallStats.currentStreakDays}d streak`
+                    : "Check in today"}
                 </span>
               </button>
-
-              <Link
-                href="/subscription"
-                className="px-3.5 py-2 rounded-full bg-white hover:bg-emerald-50 text-xs font-bold text-[#102B24] border border-[#B9E4C9] transition flex items-center gap-1.5"
-                title="View credit balance, plan allocation, and usage history"
-              >
-                <span>⚡</span>
-                <span>{creditBalance !== null ? `${creditBalance} Credits` : "Credits"}</span>
-                <span className="text-[10px] uppercase px-1.5 py-0.5 rounded bg-emerald-100 text-[#0B7650] font-black">
-                  {creditPlan}
-                </span>
-              </Link>
-
               <Link
                 href="/learning-hub"
-                className="px-3.5 py-2 rounded-full bg-[#F4FBF6] hover:bg-emerald-100 text-xs font-bold text-[#16865A] border border-[#B9E4C9] transition"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200/90 dark:border-white/10 bg-white/80 dark:bg-white/5 text-[#0F1E28] dark:text-slate-200 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 transition"
               >
-                Learning Hub →
+                Browse Curriculum →
               </Link>
             </div>
           </div>
 
-          {/* ── 1B. INTERCONNECTED WORKSPACE SHORTCUTS ──────────────── */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            <Link
-              href="/project-hub"
-              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
-            >
-              <div className="h-9 w-9 rounded-xl bg-[#16865A] text-white flex items-center justify-center text-base shrink-0">
-                ⚡
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
-                  Project Hub IDE Agent →
-                </p>
-                <p className="text-[11px] text-[#557267] truncate">
-                  Autonomous multi-file builder &amp; sandbox
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/mentor"
-              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
-            >
-              <div className="h-9 w-9 rounded-xl bg-blue-600 text-white flex items-center justify-center text-base shrink-0">
-                🤖
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
-                  AI Engineering Mentor →
-                </p>
-                <p className="text-[11px] text-[#557267] truncate">
-                  Streaming guidance, traces &amp; interview prep
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/learning-hub"
-              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
-            >
-              <div className="h-9 w-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base shrink-0">
-                📚
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
-                  Engineering Learning Hub →
-                </p>
-                <p className="text-[11px] text-[#557267] truncate">
-                  Deep mastery guides &amp; 10–15 Q assessments
-                </p>
-              </div>
-            </Link>
-
-            <Link
-              href="/discover-role"
-              className="rounded-2xl border border-[#B9E4C9] bg-gradient-to-br from-[#F4FBF6] to-white p-3.5 flex items-center gap-3 hover:border-[#16865A] hover:shadow-xs transition group"
-            >
-              <div className="h-9 w-9 rounded-xl bg-purple-600 text-white flex items-center justify-center text-base shrink-0">
-                🧭
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs font-black text-[#102B24] group-hover:text-[#16865A] transition">
-                  Career Role Explorer →
-                </p>
-                <p className="text-[11px] text-[#557267] truncate">
-                  Roadmaps, internships &amp; skill alignments
-                </p>
-              </div>
-            </Link>
+          <div className="flex items-center gap-3 self-start sm:self-end text-xs text-[#4B6370] dark:text-slate-400">
+            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/80 dark:bg-white/5 border border-slate-200/80 dark:border-white/10">
+              <span className="h-2 w-2 rounded-full bg-[#16865A] dark:bg-[#13C995]" />
+              <span className="font-medium text-[#0F1E28] dark:text-slate-200">
+                {overallStats.completedCount > 0
+                  ? `${overallStats.completedCount} completed`
+                  : "Fresh sprint"}
+              </span>
+            </span>
           </div>
+        </section>
 
-          {/* ── 2. STATS ROW (4 Focused Metric Cards) ───────────────── */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-              <div className="h-10 w-10 rounded-xl bg-emerald-50 border border-[#B9E4C9] flex items-center justify-center text-lg text-[#16865A] shrink-0">
-                📚
-              </div>
-              <div>
-                <p className="text-lg font-extrabold text-[#102B24] leading-tight">
-                  {completedLessonsList.length} Lessons
+        {/* ── 2. FEATURED CONTINUE LEARNING CARD ─────────────────────────── */}
+        <section>
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#0B1E2D] via-[#0F2A36] to-[#0D3B2E] text-white p-6 sm:p-8 border border-white/10 shadow-[0_20px_50px_-15px_rgba(11,30,45,0.4)]">
+            {/* Subtle soft ambient glow */}
+            <div
+              className="pointer-events-none absolute -top-24 -right-24 h-64 w-64 rounded-full bg-[#13C995]/20 blur-3xl"
+              aria-hidden="true"
+            />
+            <div
+              className="pointer-events-none absolute -bottom-24 left-1/4 h-56 w-56 rounded-full bg-[#38BDF8]/15 blur-3xl"
+              aria-hidden="true"
+            />
+
+            <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-emerald-300/90">
+                  <span className="uppercase tracking-wider text-[11px] font-semibold">
+                    {continueState.mode === "continue" ? "Continue Learning" : "Start Learning"}
+                  </span>
+                  <span className="text-white/30">·</span>
+                  <span className="text-slate-200">{continueState.subject}</span>
+                  <span className="text-white/30">·</span>
+                  <span className="text-sky-300">{continueState.moduleTitle}</span>
+                </div>
+
+                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                  {continueState.lessonTitle}
+                </h2>
+
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  {continueState.description}
                 </p>
-                <p className="text-[11px] font-medium text-[#557267]">Completed in Degree</p>
+
+                <div className="pt-2 space-y-2 max-w-md">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-slate-300 font-medium">
+                      Module Track Progress ({continueState.trackCompletedCount} of{" "}
+                      {continueState.trackTotalCount} lessons)
+                    </span>
+                    <span className="font-mono font-semibold text-emerald-300">
+                      {continueState.trackPercent}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#13C995] to-[#38BDF8] transition-all duration-500"
+                      style={{ width: `${continueState.trackPercent}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
+                <Link
+                  href={continueState.route}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#13C995] hover:bg-[#10B981] text-[#07141A] font-bold text-sm shadow-lg shadow-emerald-950/30 transition"
+                >
+                  <span>
+                    {continueState.mode === "continue"
+                      ? "Continue Learning"
+                      : "Start Learning"}
+                  </span>
+                  <span>→</span>
+                </Link>
+                <span className="text-xs text-slate-300/80 text-center lg:text-right">
+                  {continueState.duration}
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── 3. PROGRESS OVERVIEW (4 CONSISTENT METRIC CARDS) ───────────── */}
+        <section aria-label="Progress Overview">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <button
+              type="button"
+              onClick={() => setShowHistoryModal(true)}
+              className="text-left rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between min-h-[116px] cursor-pointer"
+            >
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-medium">Lessons Completed</span>
+                <svg className="w-4 h-4 text-[#16865A] dark:text-[#13C995]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div className="mt-3">
+                <p className="text-2xl font-bold tracking-tight text-[#0F1E28] dark:text-white font-mono">
+                  {overallStats.completedCount}
+                  <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
+                    {" "}
+                    / {overallStats.totalLessons}
+                  </span>
+                </p>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-1">
+                  {overallStats.completedCount > 0
+                    ? "View completion log"
+                    : "No lessons completed yet"}
+                </p>
+              </div>
+            </button>
+
+            <div className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between min-h-[116px]">
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-medium">Learning Streak</span>
+                <svg className="w-4 h-4 text-[#16865A] dark:text-[#13C995]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                </svg>
+              </div>
+              <div className="mt-3">
+                <p className="text-2xl font-bold tracking-tight text-[#0F1E28] dark:text-white font-mono">
+                  {overallStats.currentStreakDays}{" "}
+                  <span className="text-sm font-normal text-slate-400 dark:text-slate-500">
+                    {overallStats.currentStreakDays === 1 ? "day" : "days"}
+                  </span>
+                </p>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-1">
+                  {overallStats.currentStreakDays > 0
+                    ? "Consecutive active study"
+                    : "Check in to begin streak"}
+                </p>
               </div>
             </div>
 
-            {/* Stat 2: Clickable Badges Mastered Card (Opens Badges Modal) */}
-            <div
-              onClick={() => {
-                setBadgesFilter("all");
-                setShowBadgesModal(true);
-              }}
-              className="bg-[#FAFCFA] border border-[#E2EBE5] hover:border-amber-400 hover:bg-amber-50/20 rounded-2xl p-3.5 flex items-center justify-between gap-3 shadow-2xs cursor-pointer transition group"
-              title="Click to view Total & Owned Badges"
+            <div className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between min-h-[116px]">
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-medium">Quiz Accuracy</span>
+                <svg className="w-4 h-4 text-[#16865A] dark:text-[#13C995]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                </svg>
+              </div>
+              <div className="mt-3">
+                <p className="text-2xl font-bold tracking-tight text-[#0F1E28] dark:text-white font-mono">
+                  {overallStats.completedCount > 0 && overallStats.avgQuizScore > 0
+                    ? `${overallStats.avgQuizScore}%`
+                    : "—"}
+                </p>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-1">
+                  {overallStats.completedCount > 0 && overallStats.avgQuizScore > 0
+                    ? `Across ${overallStats.completedCount} completed module${overallStats.completedCount === 1 ? "" : "s"}`
+                    : "No quizzes scored yet"}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between min-h-[116px]">
+              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-medium">Total Learning Time</span>
+                <svg className="w-4 h-4 text-[#16865A] dark:text-[#13C995]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div className="mt-3">
+                <p className="text-2xl font-bold tracking-tight text-[#0F1E28] dark:text-white font-mono">
+                  {formatStudyDuration(overallStats.totalStudyMinutes)}
+                </p>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-1">
+                  Logged across lessons &amp; practice
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── 4. AI WORKSPACE (AI MENTOR & PROJECT HUB) ──────────────────── */}
+        <section aria-label="AI Workspace" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold tracking-tight text-[#0F1E28] dark:text-white">
+              AI Workspace
+            </h2>
+            <Link
+              href="/subscription"
+              className="text-xs font-medium text-[#16865A] dark:text-[#13C995] hover:underline"
             >
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-lg text-amber-600 shrink-0 group-hover:scale-110 transition">
-                  🏆
+              Manage credits →
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* AI Mentor Card */}
+            <div className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 p-6 shadow-xs transition flex flex-col justify-between gap-5">
+              <div className="flex items-start gap-4">
+                <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#16865A]/15 to-[#0EA5E9]/15 dark:from-[#13C995]/20 dark:to-[#38BDF8]/20 border border-[#16865A]/20 dark:border-[#13C995]/30 flex items-center justify-center text-[#16865A] dark:text-[#13C995] shrink-0">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                  </svg>
                 </div>
-                <div>
-                  <p className="text-lg font-extrabold text-[#102B24] leading-tight flex items-center gap-1.5">
-                    <span>{badges.filter((b) => b.isOwned).length} / {badges.length} Badges</span>
-                  </p>
-                  <p className="text-[11px] font-medium text-[#557267] group-hover:text-[#16865A] transition">
-                    View Owned &amp; Total →
+                <div className="space-y-1 min-w-0">
+                  <h3 className="text-base font-semibold text-[#0F1E28] dark:text-white">
+                    AI Mentor
+                  </h3>
+                  <p className="text-sm text-[#4B6370] dark:text-slate-400">
+                    Learn, understand and solve problems with AI.
                   </p>
                 </div>
               </div>
-              <span className="text-[10px] font-black text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
-                {Math.round((badges.filter((b) => b.isOwned).length / badges.length) * 100)}%
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-white/10">
+                <div className="text-xs text-[#4B6370] dark:text-slate-400">
+                  {creditsLoading ? (
+                    <span className="inline-block h-4 w-28 rounded bg-slate-200/70 dark:bg-white/10 animate-pulse" />
+                  ) : creditBalance !== null ? (
+                    <span>
+                      <strong className="font-semibold text-[#0F1E28] dark:text-white font-mono">
+                        {creditBalance}
+                      </strong>{" "}
+                      credits remaining ({creditPlan.toUpperCase()})
+                    </span>
+                  ) : (
+                    <span>Contextual tutoring ready</span>
+                  )}
+                </div>
+
+                <Link
+                  href={`/mentor?topic=${encodeURIComponent(continueState.lessonTitle)}&lesson=${encodeURIComponent(continueState.lessonId)}`}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F1E28] dark:bg-white text-white dark:text-[#08111E] hover:opacity-90 text-xs font-semibold transition"
+                >
+                  Open Mentor →
+                </Link>
+              </div>
+            </div>
+
+            {/* Project Hub Card */}
+            <div className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#0EA5E9]/40 dark:hover:border-[#38BDF8]/40 p-6 shadow-xs transition flex flex-col justify-between gap-5">
+              <div className="flex items-start gap-4">
+                <div className="h-11 w-11 rounded-xl bg-gradient-to-br from-[#0EA5E9]/15 to-[#16865A]/15 dark:from-[#38BDF8]/20 dark:to-[#13C995]/20 border border-[#0EA5E9]/25 dark:border-[#38BDF8]/30 flex items-center justify-center text-[#0284C7] dark:text-[#38BDF8] shrink-0">
+                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+                  </svg>
+                </div>
+                <div className="space-y-1 min-w-0 flex-1">
+                  <h3 className="text-base font-semibold text-[#0F1E28] dark:text-white">
+                    Project Hub
+                  </h3>
+                  <p className="text-sm text-[#4B6370] dark:text-slate-400">
+                    Turn ideas into working software using an autonomous AI coding agent.
+                  </p>
+                  {recentProjects[0] && (
+                    <p className="text-xs text-[#0284C7] dark:text-[#38BDF8] truncate pt-1">
+                      Recent build:{" "}
+                      <Link
+                        href="/project-hub"
+                        className="font-medium underline-offset-2 hover:underline"
+                      >
+                        {recentProjects[0].title}
+                      </Link>
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-white/10">
+                <div className="text-xs text-[#4B6370] dark:text-slate-400">
+                  {creditsLoading ? (
+                    <span className="inline-block h-4 w-28 rounded bg-slate-200/70 dark:bg-white/10 animate-pulse" />
+                  ) : creditBalance !== null ? (
+                    <span>
+                      <strong className="font-semibold text-[#0F1E28] dark:text-white font-mono">
+                        {creditBalance}
+                      </strong>{" "}
+                      credits remaining
+                    </span>
+                  ) : (
+                    <span>Multi-file IDE &amp; sandbox</span>
+                  )}
+                </div>
+
+                <Link
+                  href="/project-hub"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#16865A] hover:bg-[#0B7650] dark:bg-[#13C995] dark:hover:bg-[#10B981] text-white dark:text-[#08111E] text-xs font-semibold transition"
+                >
+                  Open Project Hub →
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* ── 5. TECHNICAL SKILL DEVELOPMENT ─────────────────────────────── */}
+        <section
+          aria-label="Technical Skill Development"
+          className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 p-6 shadow-xs space-y-5"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight text-[#0F1E28] dark:text-white">
+                Technical Skill Development
+              </h2>
+              <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-0.5">
+                {skillSummary.diagnosticSummary ||
+                  "Calculated from verified lesson completions, track progress, and quiz scores."}
+              </p>
+            </div>
+            <Link
+              href="/assessment"
+              className="text-xs font-semibold text-[#16865A] dark:text-[#13C995] hover:underline self-start sm:self-auto"
+            >
+              {diagnosticData ? "Retake Diagnostic →" : "Take Diagnostic →"}
+            </Link>
+          </div>
+
+          {!skillSummary.hasSkillData || skillSummary.skills.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/15 bg-slate-50/70 dark:bg-white/[0.02] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-[#0F1E28] dark:text-white">
+                  No verified skill data yet
+                </p>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 max-w-lg">
+                  Complete your first curriculum lesson or run the diagnostic skill check to establish verified technical skill bars.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link
+                  href="/assessment"
+                  className="px-3.5 py-2 rounded-xl bg-[#16865A] hover:bg-[#0B7650] dark:bg-[#13C995] dark:text-[#08111E] text-white text-xs font-semibold transition"
+                >
+                  Start Assessment
+                </Link>
+                <Link
+                  href={continueState.route}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-white/5 text-xs font-semibold text-[#0F1E28] dark:text-slate-200 transition"
+                >
+                  Open Lesson
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+              {skillSummary.skills.map((skill) => (
+                <div key={skill.id} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-semibold text-[#0F1E28] dark:text-slate-100 truncate">
+                      {skill.label}
+                    </span>
+                    <span className="font-mono font-semibold text-[#16865A] dark:text-[#13C995] shrink-0">
+                      {skill.proficiencyPercent}%
+                    </span>
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#16865A] to-[#0EA5E9] dark:from-[#13C995] dark:to-[#38BDF8] transition-all duration-500"
+                      style={{ width: `${skill.proficiencyPercent}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#4B6370] dark:text-slate-400">
+                    {skill.sourceLabel}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ── 6. WEEKLY ACTIVITY & MONTHLY LEARNING GOAL ─────────────────── */}
+        <section
+          aria-label="Weekly Activity and Monthly Goal"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-4"
+        >
+          {/* Weekly Activity (7 cols) */}
+          <div className="lg:col-span-7 rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 p-6 shadow-xs flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight text-[#0F1E28] dark:text-white">
+                  Weekly Activity
+                </h2>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-0.5">
+                  Last 7 days · {formatStudyDuration(weeklyTotalMinutes)} logged
+                </p>
+              </div>
+              <Link
+                href="/progress"
+                className="text-xs font-semibold text-[#16865A] dark:text-[#13C995] hover:underline"
+              >
+                Full analytics →
+              </Link>
+            </div>
+
+            <div className="h-32 pt-3 flex items-end justify-between gap-2 sm:gap-3">
+              {weeklyPoints.map((pt, idx) => {
+                const isSelected = selectedDayIdx === idx;
+                const heightPct =
+                  pt.minutes > 0
+                    ? Math.max(12, Math.round((pt.minutes / maxWeeklyMinutes) * 100))
+                    : 6;
+
+                return (
+                  <button
+                    key={pt.date}
+                    type="button"
+                    onClick={() => setSelectedDayIdx(idx)}
+                    className="flex-1 flex flex-col items-center gap-2 group cursor-pointer"
+                  >
+                    <div className="w-full max-w-[32px] h-24 flex items-end">
+                      <div
+                        className={`w-full rounded-t-lg transition-all duration-300 ${
+                          pt.minutes === 0
+                            ? "bg-slate-200/70 dark:bg-white/10"
+                            : pt.isToday || isSelected
+                            ? "bg-gradient-to-t from-[#16865A] to-[#0EA5E9] dark:from-[#13C995] dark:to-[#38BDF8]"
+                            : "bg-emerald-200 dark:bg-[#13C995]/40 group-hover:bg-[#16865A]/80"
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                    </div>
+                    <span
+                      className={`text-[11px] font-medium ${
+                        pt.isToday
+                          ? "text-[#16865A] dark:text-[#13C995] font-bold"
+                          : isSelected
+                          ? "text-[#0F1E28] dark:text-white font-semibold"
+                          : "text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      {pt.isToday ? "Today" : pt.dayShort}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl bg-slate-50/90 dark:bg-white/[0.03] border border-slate-200/70 dark:border-white/10 px-3.5 py-2.5 flex items-center justify-between text-xs gap-3">
+              <span className="font-semibold text-[#0F1E28] dark:text-slate-200 shrink-0">
+                {selectedDay
+                  ? `${selectedDay.dayShort} (${selectedDay.dateFormatted})`
+                  : "Today"}
+              </span>
+              <span className="text-[#4B6370] dark:text-slate-400 truncate">
+                {selectedDay && selectedDay.minutes > 0
+                  ? `${formatStudyDuration(selectedDay.minutes)} · ${selectedDay.summary}`
+                  : "No learning sessions logged"}
+              </span>
+            </div>
+          </div>
+
+          {/* Monthly Learning Goal & Milestones (5 cols) */}
+          <div className="lg:col-span-5 rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 p-6 shadow-xs flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold tracking-tight text-[#0F1E28] dark:text-white">
+                  {currentMonthName} Goal
+                </h2>
+                <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-0.5">
+                  Monthly completion target
+                </p>
+              </div>
+              <span className="font-mono text-xs font-semibold text-[#16865A] dark:text-[#13C995]">
+                {formatStudyDuration(monthMinutes)}
               </span>
             </div>
 
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-              <div className="h-10 w-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-lg text-blue-600 shrink-0">
-                ⏱
-              </div>
-              <div>
-                <p className="text-lg font-extrabold text-[#102B24] leading-tight">
-                  {totalStudyHours}h Total
-                </p>
-                <p className="text-[11px] font-medium text-[#557267]">Active App Time</p>
-              </div>
-            </div>
-
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-2xl p-3.5 flex items-center gap-3 shadow-2xs">
-              <div className="h-10 w-10 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-lg text-purple-600 shrink-0">
-                ⚡
-              </div>
-              <div>
-                <p className="text-lg font-extrabold text-[#102B24] leading-tight">
-                  {overallStats.currentStreakDays} Days
-                </p>
-                <p className="text-[11px] font-medium text-[#557267]">Consistency Streak</p>
-              </div>
-            </div>
-          </div>
-
-          {/* ── 3. CORE BENTO GRID: 4 BALANCED CARDS ────────────────── */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            
-            {/* Card 1: Student Profile & Time Spent in App */}
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-3xl p-4 flex flex-col justify-between shadow-2xs group relative hover:border-[#16865A] transition">
-              <div className="space-y-3">
-                {/* Profile Picture */}
-                <div className="relative h-36 w-full rounded-2xl overflow-hidden bg-slate-100 border border-[#B9E4C9] shadow-2xs">
-                  <Image
-                    src={studentAvatar}
-                    alt={studentName}
-                    fill
-                    unoptimized
-                    className="object-cover group-hover:scale-105 transition-transform duration-300"
-                    priority
+            <div className="flex items-center gap-5 py-1">
+              <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    stroke="currentColor"
+                    className="text-slate-200 dark:text-white/10"
+                    strokeWidth="8"
+                    fill="transparent"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-
-                  {/* Change Photo Button */}
-                  <label
-                    className="absolute top-2 right-2 bg-white/95 hover:bg-white text-[#102B24] px-2 py-1 rounded-full shadow-xs cursor-pointer text-[10px] font-bold transition flex items-center gap-1 active:scale-95"
-                    title="Change picture"
-                  >
-                    <span>📷</span>
-                    <span>Change</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePhotoUpload}
-                      className="hidden"
-                    />
-                  </label>
-
-                  <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between text-white text-[10px]">
-                    <span className="font-bold px-2 py-0.5 rounded-full bg-emerald-500 shadow-2xs">
-                      {isPro ? "★ PRO MEMBER" : "STUDENT"}
-                    </span>
-                    <span className="font-mono text-emerald-200 bg-black/50 px-1.5 py-0.5 rounded">
-                      {studentBranch} • {studentYear}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Name */}
-                <div>
-                  <h3 className="text-base font-extrabold text-[#102B24] truncate">
-                    {studentName}
-                  </h3>
-                  <p className="text-[11px] font-semibold text-[#557267] truncate">
-                    {studentBranch} Engineering Student
-                  </p>
-                </div>
-
-                {/* Time Spent in CampusGrow */}
-                <div className="pt-2 border-t border-slate-200 space-y-1.5">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-[#16865A] flex items-center gap-1">
-                    <span>⏱</span>
-                    <span>Time Spent in CampusGrow</span>
-                  </p>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2 rounded-xl bg-white border border-[#CBD5E1]">
-                      <span className="text-[10px] text-[#557267] block">Today</span>
-                      <span className="font-extrabold text-[#102B24] text-sm font-mono">
-                        {todayMinutes}m
-                      </span>
-                    </div>
-                    <div className="p-2 rounded-xl bg-white border border-[#CBD5E1]">
-                      <span className="text-[10px] text-[#557267] block">This Month</span>
-                      <span className="font-extrabold text-[#102B24] text-sm font-mono">
-                        {monthStudyHours}h
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    stroke="currentColor"
+                    className="text-[#16865A] dark:text-[#13C995]"
+                    strokeWidth="8"
+                    fill="transparent"
+                    strokeDasharray={2 * Math.PI * 38}
+                    strokeDashoffset={
+                      2 * Math.PI * 38 - (monthTargetPercent / 100) * (2 * Math.PI * 38)
+                    }
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <span className="absolute text-sm font-bold text-[#0F1E28] dark:text-white font-mono">
+                  {monthTargetPercent}%
+                </span>
               </div>
 
-              <div className="mt-3 space-y-1.5">
-                {!isPro && (
-                  <Link
-                    href="/#pricing"
-                    className="w-full py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-extrabold text-xs shadow-2xs transition flex items-center justify-center gap-1.5 active:scale-95 text-center"
-                    title="Unlock unlimited AI mock interviews & cloud compiler environments"
-                  >
-                    <span>💎 Upgrade to PRO</span>
-                    <span>→</span>
-                  </Link>
-                )}
-                <Link
-                  href="/profile"
-                  className="w-full py-1.5 rounded-xl bg-white hover:bg-emerald-50 border border-[#B9E4C9] text-xs font-bold text-[#16865A] text-center transition shadow-2xs block"
-                >
-                  View Public Portfolio →
-                </Link>
-              </div>
-            </div>
-
-            {/* Card 2: Interactive Weekly Study Hours Bar Chart */}
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-3xl p-4 flex flex-col justify-between shadow-2xs hover:border-[#16865A] transition">
-              <div>
-                <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase text-[#16865A] tracking-wider">
-                      Study Analytics
-                    </span>
-                    <h4 className="text-sm font-extrabold text-[#102B24]">
-                      Weekly Work Time
-                    </h4>
-                  </div>
-                  <span className="text-xs font-bold text-[#16865A] font-mono">
-                    17.9h Total
+              <div className="flex-1 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-[#4B6370] dark:text-slate-400">Lessons this month</span>
+                  <span className="font-semibold font-mono text-[#0F1E28] dark:text-white">
+                    {monthCompletedCount} / {monthTargetGoal}
                   </span>
                 </div>
-
-                {/* Interactive Bar Chart Canvas */}
-                <div className="h-32 pt-4 flex items-end justify-between gap-1.5 px-1 relative">
-                  {weeklyStudyData.map((d, idx) => {
-                    const isSelected = selectedDayIdx === idx;
-                    const heightPercent = Math.min(100, Math.round((d.hours / 5) * 100));
-
-                    return (
-                      <div
-                        key={d.day}
-                        onClick={() => setSelectedDayIdx(idx)}
-                        className="flex-1 flex flex-col items-center gap-1.5 cursor-pointer group"
-                      >
-                        {/* Bar Pillar */}
-                        <div className="w-full max-w-[22px] h-24 flex items-end">
-                          <div
-                            className={`w-full rounded-t-lg transition-all duration-300 ${
-                              isSelected
-                                ? "bg-[#16865A] shadow-sm scale-105"
-                                : "bg-[#B9E4C9] hover:bg-[#75C99A]"
-                            }`}
-                            style={{ height: `${heightPercent}%` }}
-                          />
-                        </div>
-
-                        {/* Day Label */}
-                        <span
-                          className={`text-[11px] font-bold transition ${
-                            isSelected ? "text-[#16865A]" : "text-[#557267]"
-                          }`}
-                        >
-                          {d.day}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Selected Day Floating Inspector */}
-                <div className="mt-2 p-2 rounded-xl bg-white border border-[#CBD5E1] flex items-center justify-between text-xs">
-                  <span className="font-bold text-[#102B24]">
-                    {weeklyStudyData[selectedDayIdx].day}: {weeklyStudyData[selectedDayIdx].hours}h
-                  </span>
-                  <span className="text-[11px] text-[#557267] truncate max-w-[120px]">
-                    {weeklyStudyData[selectedDayIdx].topic}
+                <div className="flex items-center justify-between">
+                  <span className="text-[#4B6370] dark:text-slate-400">Badges unlocked</span>
+                  <span className="font-semibold font-mono text-[#0F1E28] dark:text-white">
+                    {ownedBadgesCount} / {badges.length}
                   </span>
                 </div>
-              </div>
-
-              <Link
-                href="/progress"
-                className="mt-2 text-center text-xs font-bold text-[#16865A] hover:underline"
-              >
-                Detailed Progress Charts →
-              </Link>
-            </div>
-
-            {/* Card 3: Interactive Skills & Domain Mastery Breakdown Graph */}
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-3xl p-4 flex flex-col justify-between shadow-2xs hover:border-[#16865A] transition">
-              <div>
-                <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase text-[#16865A] tracking-wider">
-                      Knowledge Graph
-                    </span>
-                    <h4 className="text-sm font-extrabold text-[#102B24]">
-                      Domain Mastery
-                    </h4>
-                  </div>
-                  <span className="text-[10px] font-bold bg-emerald-100 text-[#0B7650] px-2 py-0.5 rounded-full border border-emerald-300">
-                    94% Top SDE
-                  </span>
-                </div>
-
-                {/* Multi-track Skill Progress Bars */}
-                <div className="space-y-2 pt-2">
-                  {[
-                    { label: "C11 & Systems", pct: 94, tier: "Master", color: "from-emerald-500 to-[#16865A]" },
-                    { label: "Data Structures", pct: 88, tier: "Advanced", color: "from-teal-500 to-emerald-600" },
-                    { label: "Algorithms (Big-O)", pct: 82, tier: "Proficient", color: "from-blue-500 to-indigo-600" },
-                    { label: "Cloud & Microservices", pct: 86, tier: "Proficient", color: "from-cyan-500 to-teal-600" },
-                    { label: "Applied AI / ML", pct: 76, tier: "Active", color: "from-purple-500 to-pink-600" },
-                  ].map((track, i) => (
-                    <div
-                      key={track.label}
-                      onClick={() => setSelectedSkillTrack(i)}
-                      className="group/track cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between text-[11px] mb-0.5">
-                        <span className={`font-bold transition ${selectedSkillTrack === i ? "text-[#16865A]" : "text-[#102B24]"}`}>
-                          {track.label}
-                        </span>
-                        <div className="flex items-center gap-1.5 font-mono">
-                          <span className="text-[9px] font-semibold text-[#557267]">{track.tier}</span>
-                          <span className="font-extrabold text-[#102B24]">{track.pct}%</span>
-                        </div>
-                      </div>
-                      <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className={`bg-gradient-to-r ${track.color} h-full rounded-full transition-all duration-500 group-hover/track:scale-y-125`}
-                          style={{ width: `${track.pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                <span className="text-[#557267]">5 Core Verified Tracks</span>
-                <Link href="/learning-hub" className="font-bold text-[#16865A] hover:underline">
-                  Explore Syllabus →
-                </Link>
-              </div>
-            </div>
-
-            {/* Card 4: This Month's Progress & Target Gauge */}
-            <div className="bg-[#FAFCFA] border border-[#E2EBE5] rounded-3xl p-4 flex flex-col justify-between shadow-2xs hover:border-[#16865A] transition">
-              <div>
-                <div className="flex items-center justify-between pb-1 border-b border-slate-100">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase text-[#16865A] tracking-wider">
-                      Monthly Target
-                    </span>
-                    <h4 className="text-sm font-extrabold text-[#102B24]">
-                      {currentMonthName} Goal
-                    </h4>
-                  </div>
-                  <span className="text-xs font-black text-[#16865A] font-mono">
-                    {monthStudyHours}h
-                  </span>
-                </div>
-
-                {/* Radial Target Ring */}
-                <div className="py-2 flex items-center justify-between gap-2">
-                  <div className="relative w-20 h-20 shrink-0 flex items-center justify-center">
-                    <svg className="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
-                      <circle
-                        cx="50"
-                        cy="50"
-                        r="38"
-                        stroke="#E2EBE5"
-                        strokeWidth="7"
-                        fill="transparent"
-                      />
-                      <circle
-                        cx="50"
-                        cy="50"
-                        r="38"
-                        stroke="#16865A"
-                        strokeWidth="7"
-                        fill="transparent"
-                        strokeDasharray={2 * Math.PI * 38}
-                        strokeDashoffset={
-                          2 * Math.PI * 38 - (monthTargetPercent / 100) * (2 * Math.PI * 38)
-                        }
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    <div className="absolute flex flex-col items-center">
-                      <span className="text-sm font-black text-[#102B24] font-mono">
-                        {monthTargetPercent}%
-                      </span>
-                      <span className="text-[8px] text-[#557267]">Target</span>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 space-y-1 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#557267]">Lessons:</span>
-                      <span className="font-bold text-[#102B24]">{monthLessonsCount}/18</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#557267]">Accuracy:</span>
-                      <span className="font-bold text-[#16865A]">{overallStats.avgQuizScore}%</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#557267]">Degree:</span>
-                      <span className="font-bold text-[#102B24]">{overallStats.percentage}%</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-slate-100 dark:bg-white/10 overflow-hidden">
                   <div
-                    className="bg-[#16865A] h-full rounded-full transition-all duration-500"
+                    className="h-full rounded-full bg-[#16865A] dark:bg-[#13C995] transition-all duration-500"
                     style={{ width: `${monthTargetPercent}%` }}
                   />
                 </div>
               </div>
+            </div>
 
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
               <button
+                type="button"
                 onClick={() => setShowHistoryModal(true)}
-                className="mt-2 w-full py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-[#CBD5E1] text-xs font-bold text-[#102B24] text-center transition shadow-2xs cursor-pointer"
+                className="py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-semibold text-[#0F1E28] dark:text-slate-200 transition cursor-pointer"
               >
-                View History Log ({completedLessonsList.length}) →
+                History ({completedLessonsList.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setBadgesFilter("all");
+                  setShowBadgesModal(true);
+                }}
+                className="py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-xs font-semibold text-[#0F1E28] dark:text-slate-200 transition cursor-pointer"
+              >
+                Badges ({ownedBadgesCount}/{badges.length})
               </button>
             </div>
           </div>
+        </section>
 
-          {/* ── 4. BOTTOM SECTION: 30-DAY VELOCITY AREA GRAPH & MILESTONES ── */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            
-            {/* Panel 1: 30-Day Learning Momentum & Velocity Area Graph (6 cols) */}
-            <div className="lg:col-span-6 bg-[#FAFCFA] border border-[#E2EBE5] rounded-3xl p-5 shadow-2xs space-y-4 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase text-[#16865A] tracking-wider">
-                      Continuous Trajectory
-                    </span>
-                    <h4 className="font-extrabold text-sm text-[#102B24]">
-                      30-Day Learning Momentum &amp; Velocity
-                    </h4>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-[#0B7650] border border-emerald-300">
-                    +34% Velocity
-                  </span>
-                </div>
+        {/* ── 7. RECOMMENDED FOR YOU ─────────────────────────────────────── */}
+        <section aria-label="Recommended for you" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-semibold tracking-tight text-[#0F1E28] dark:text-white">
+              Recommended for you
+            </h2>
+            <Link
+              href="/discover-role"
+              className="text-xs font-medium text-[#16865A] dark:text-[#13C995] hover:underline"
+            >
+              Role Explorer →
+            </Link>
+          </div>
 
-                {/* SVG Area Chart */}
-                <div className="pt-3">
-                  <div className="flex items-center justify-between text-xs text-[#557267] mb-1">
-                    <span>Study Hours Velocity</span>
-                    <span className="font-bold text-[#102B24]">18.5h Total Momentum</span>
-                  </div>
-
-                  <div className="h-40 w-full relative pt-2">
-                    <svg className="w-full h-full overflow-visible" viewBox="0 0 400 120" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="velocityGradient" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#16865A" stopOpacity="0.45" />
-                          <stop offset="70%" stopColor="#75C99A" stopOpacity="0.15" />
-                          <stop offset="100%" stopColor="#B9E4C9" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Horizontal Grid lines */}
-                      <line x1="0" y1="20" x2="400" y2="20" stroke="#E2EBE5" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="0" y1="60" x2="400" y2="60" stroke="#E2EBE5" strokeDasharray="3 3" strokeWidth="1" />
-                      <line x1="0" y1="100" x2="400" y2="100" stroke="#E2EBE5" strokeDasharray="3 3" strokeWidth="1" />
-
-                      {/* Area Fill */}
-                      <path
-                        d="M 0 110 Q 40 95, 80 80 T 160 65 T 240 40 T 320 25 T 400 15 L 400 115 L 0 115 Z"
-                        fill="url(#velocityGradient)"
-                      />
-
-                      {/* Smooth Trend Line */}
-                      <path
-                        d="M 0 110 Q 40 95, 80 80 T 160 65 T 240 40 T 320 25 T 400 15"
-                        fill="none"
-                        stroke="#16865A"
-                        strokeWidth="3.5"
-                        strokeLinecap="round"
-                      />
-
-                      {/* Milestone Dots */}
-                      {[
-                        { cx: 80, cy: 80, label: "W1: 3.2h" },
-                        { cx: 160, cy: 65, label: "W2: 6.8h" },
-                        { cx: 240, cy: 40, label: "W3: 12.4h" },
-                        { cx: 320, cy: 25, label: "Peak: 16.5h" },
-                        { cx: 400, cy: 15, label: "Now: 18.5h" },
-                      ].map((pt, idx) => (
-                        <g key={idx}>
-                          <circle cx={pt.cx} cy={pt.cy} r="5" fill="#16865A" stroke="#FFFFFF" strokeWidth="2.5" />
-                        </g>
-                      ))}
-                    </svg>
-                  </div>
-
-                  {/* Graph X Axis */}
-                  <div className="flex items-center justify-between text-[10px] text-[#557267] font-semibold pt-1 border-t border-slate-100">
-                    <span>Week 1 (Basics)</span>
-                    <span>Week 2 (Data Struct)</span>
-                    <span>Week 3 (Pointers &amp; Heap)</span>
-                    <span className="font-bold text-[#16865A]">Today (SDE Level)</span>
-                  </div>
-                </div>
-
-                {/* Key Insights Row */}
-                <div className="grid grid-cols-3 gap-2 mt-3 pt-2 text-center">
-                  <div className="p-2 rounded-xl bg-white border border-[#CBD5E1]">
-                    <span className="text-[10px] text-[#557267] block">Daily Average</span>
-                    <span className="text-xs font-black text-[#102B24]">1.4h / day</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white border border-[#CBD5E1]">
-                    <span className="text-[10px] text-[#557267] block">Peak Day Sprint</span>
-                    <span className="text-xs font-black text-[#16865A]">4.5h Flow</span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white border border-[#CBD5E1]">
-                    <span className="text-[10px] text-[#557267] block">Consistency</span>
-                    <span className="text-xs font-black text-[#102B24]">92% Streak</span>
-                  </div>
-                </div>
-              </div>
-
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {recommendations.map((rec) => (
               <Link
-                href="/progress"
-                className="mt-2 text-center text-xs font-bold text-[#16865A] hover:underline block"
+                key={rec.kind}
+                href={rec.href}
+                className="group rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 hover:border-[#16865A]/40 dark:hover:border-[#13C995]/40 p-5 shadow-xs hover:shadow-md transition flex flex-col justify-between gap-3"
               >
-                View Full Progress &amp; Analytics Reports →
-              </Link>
-            </div>
-
-            {/* Panel 2: Verified Milestones & Recent Completed (6 cols with Tab Switcher) */}
-            <div className="lg:col-span-6 bg-[#FAFCFA] border border-[#E2EBE5] rounded-3xl p-5 shadow-2xs space-y-4 flex flex-col justify-between">
-              <div>
-                {/* Header with Tab Switcher */}
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setActiveBottomTab("milestones")}
-                      className={`text-xs font-bold px-3 py-1 rounded-full transition cursor-pointer ${
-                        activeBottomTab === "milestones"
-                          ? "bg-[#16865A] text-white shadow-xs"
-                          : "text-[#557267] hover:text-[#102B24]"
-                      }`}
-                    >
-                      Curriculum Milestones
-                    </button>
-                    <button
-                      onClick={() => setActiveBottomTab("recent")}
-                      className={`text-xs font-bold px-3 py-1 rounded-full transition cursor-pointer ${
-                        activeBottomTab === "recent"
-                          ? "bg-[#16865A] text-white shadow-xs"
-                          : "text-[#557267] hover:text-[#102B24]"
-                      }`}
-                    >
-                      Recent Completed ({completedLessonsList.length})
-                    </button>
-                  </div>
-
-                  <span className="text-[10px] text-emerald-700 font-bold bg-emerald-100 px-2 py-0.5 rounded-full">
-                    Verified
+                <div className="space-y-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#16865A] dark:text-[#13C995]">
+                    {rec.kind}
+                  </span>
+                  <h3 className="text-sm font-semibold text-[#0F1E28] dark:text-white group-hover:text-[#16865A] dark:group-hover:text-[#13C995] transition">
+                    {rec.title}
+                  </h3>
+                  <p className="text-xs text-[#4B6370] dark:text-slate-400 leading-relaxed line-clamp-2">
+                    {rec.subtitle}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between text-xs pt-2 border-t border-slate-100 dark:border-white/10">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {rec.meta}
+                  </span>
+                  <span className="font-semibold text-[#0F1E28] dark:text-slate-200 group-hover:translate-x-0.5 transition-transform shrink-0">
+                    {rec.actionLabel} →
                   </span>
                 </div>
-
-                {/* Content: Milestones Tab */}
-                {activeBottomTab === "milestones" && (
-                  <div className="space-y-2.5 pt-1 text-xs">
-                    {curriculumMilestones.map((m) => (
-                      <div
-                        key={m.id}
-                        className="p-3 rounded-2xl bg-white border border-[#CBD5E1] flex items-center justify-between hover:border-[#16865A] transition"
-                      >
-                        <div className="flex items-center gap-3 truncate pr-2">
-                          <span className="text-xl">{m.icon}</span>
-                          <div className="truncate">
-                            <p className="font-bold text-[#102B24] truncate">{m.title}</p>
-                            <p className="text-[11px] text-[#557267] truncate">{m.description}</p>
-                          </div>
-                        </div>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border shrink-0 ${m.badgeColor}`}
-                        >
-                          {m.status}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Content: Recent Completed Lessons Tab */}
-                {activeBottomTab === "recent" && (
-                  <div className="space-y-2.5 pt-1 text-xs">
-                    {completedLessonsList.slice(0, 4).map((rec, i) => (
-                      <div
-                        key={i}
-                        className="p-3 rounded-2xl bg-white border border-[#CBD5E1] flex items-center justify-between hover:border-[#16865A] transition"
-                      >
-                        <div>
-                          <p className="font-bold text-[#102B24]">{rec.lessonTitle}</p>
-                          <p className="text-[11px] text-[#557267]" suppressHydrationWarning>
-                            {rec.trackName} • {rec.durationMinutes}m study
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-bold bg-emerald-100 text-[#0B7650] px-2 py-0.5 rounded-full border border-emerald-300">
-                            {rec.performanceTier}
-                          </span>
-                          <Link
-                            href={`/lessons/${rec.lessonId}`}
-                            className="text-xs font-bold text-[#16865A] hover:underline"
-                          >
-                            Review →
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* View Full History Button */}
-              <button
-                onClick={() => setShowHistoryModal(true)}
-                className="w-full py-2.5 rounded-2xl bg-white hover:bg-slate-50 border border-[#CBD5E1] text-xs font-bold text-[#102B24] text-center transition shadow-2xs cursor-pointer"
-              >
-                View Full Lessons &amp; Badges History →
-              </button>
-            </div>
+              </Link>
+            ))}
           </div>
-        </div>
+        </section>
 
-        {/* ── COMPLETED LESSONS MODAL ───────────────────────────────── */}
+        {/* ── 8. RECENT LEARNING ACTIVITY ────────────────────────────────── */}
+        <section
+          aria-label="Recent Learning Activity"
+          className="rounded-2xl bg-white/90 dark:bg-[#0F1B2E]/90 backdrop-blur-md border border-slate-200/80 dark:border-white/10 p-6 shadow-xs space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold tracking-tight text-[#0F1E28] dark:text-white">
+                Recent Learning Activity
+              </h2>
+              <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-0.5">
+                Completed lessons remain permanently open for revision.
+              </p>
+            </div>
+            {recentCompleted.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowHistoryModal(true)}
+                className="text-xs font-semibold text-[#16865A] dark:text-[#13C995] hover:underline cursor-pointer"
+              >
+                View all ({completedLessonsList.length}) →
+              </button>
+            )}
+          </div>
+
+          {recentCompleted.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 dark:border-white/15 bg-slate-50/70 dark:bg-white/[0.02] p-6 text-center space-y-2">
+              <p className="text-sm font-semibold text-[#0F1E28] dark:text-white">
+                No completed lessons yet
+              </p>
+              <p className="text-xs text-[#4B6370] dark:text-slate-400 max-w-md mx-auto">
+                Start your first lesson from the card above — your completed modules, quiz scores, and study times will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 dark:divide-white/10">
+              {recentCompleted.map((rec) => (
+                <div
+                  key={rec.lessonId}
+                  className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-[#0F1E28] dark:text-white truncate">
+                      {rec.lessonTitle}
+                    </p>
+                    <p
+                      className="text-xs text-[#4B6370] dark:text-slate-400 mt-0.5"
+                      suppressHydrationWarning
+                    >
+                      {rec.trackName} · {rec.durationMinutes}m · {rec.dateEndedFormatted}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="text-xs font-mono font-semibold text-[#0B7650] dark:text-[#13C995] bg-emerald-50 dark:bg-[#13C995]/15 px-2.5 py-1 rounded-lg">
+                      {rec.quizPercentage}%
+                    </span>
+                    <Link
+                      href={`/lessons/${rec.lessonId}`}
+                      className="text-xs font-semibold text-[#0F1E28] dark:text-slate-200 hover:text-[#16865A] dark:hover:text-[#13C995] transition"
+                    >
+                      Revise →
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ── COMPLETED LESSONS HISTORY MODAL ────────────────────────────── */}
         {showHistoryModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs">
-            <div className="bg-white border border-[#CBD5E1] rounded-3xl max-w-xl w-full p-6 shadow-2xl text-[#102B24]">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0] mb-4">
-                <h3 className="text-base font-bold text-[#102B24] flex items-center gap-2">
-                  <span>📜</span>
-                  <span>My Completed Lessons &amp; Badges</span>
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-xs">
+            <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-white/15 rounded-2xl max-w-xl w-full p-6 shadow-2xl text-[#0F1E28] dark:text-white">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-white/10 mb-4">
+                <h3 className="text-base font-bold">
+                  Completed Lessons &amp; Revision Memory
                 </h3>
                 <button
+                  type="button"
                   onClick={() => setShowHistoryModal(false)}
-                  className="text-slate-400 hover:text-slate-800 text-xs p-1"
+                  className="text-slate-400 hover:text-slate-800 dark:hover:text-white text-sm p-1 cursor-pointer"
                 >
                   ✕
                 </button>
@@ -1140,30 +1090,35 @@ export default function DashboardPage() {
 
               <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
                 {completedLessonsList.length === 0 ? (
-                  <p className="text-xs text-[#557267] text-center py-8">
-                    No completed lessons yet. Explore the Learning Hub to start earning badges!
+                  <p className="text-xs text-[#4B6370] dark:text-slate-400 text-center py-8">
+                    No completed lessons yet. Explore the Learning Hub to begin!
                   </p>
                 ) : (
-                  completedLessonsList.map((rec, i) => (
+                  completedLessonsList.map((rec) => (
                     <div
-                      key={i}
-                      className="p-3 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between text-xs"
+                      key={rec.lessonId}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200/80 dark:border-white/10 flex items-center justify-between gap-3 text-xs"
                     >
-                      <div>
-                        <p className="font-bold text-[#102B24]">{rec.lessonTitle}</p>
-                        <p className="text-[11px] text-[#557267]" suppressHydrationWarning>
-                          {rec.trackName} • Completed {rec.dateEndedFormatted}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#0F1E28] dark:text-white truncate">
+                          {rec.lessonTitle}
+                        </p>
+                        <p
+                          className="text-[11px] text-[#4B6370] dark:text-slate-400 mt-0.5 truncate"
+                          suppressHydrationWarning
+                        >
+                          {rec.trackName} · Completed {rec.dateEndedFormatted}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-[#0B7650] border border-emerald-300">
-                          {rec.performanceTier}
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="px-2 py-0.5 rounded-md font-mono font-semibold bg-emerald-50 dark:bg-[#13C995]/15 text-[#0B7650] dark:text-[#13C995]">
+                          {rec.quizPercentage}%
                         </span>
                         <Link
                           href={`/lessons/${rec.lessonId}`}
-                          className="text-[#16865A] hover:underline font-bold"
+                          className="text-[#16865A] dark:text-[#13C995] hover:underline font-semibold"
                         >
-                          Review →
+                          Revise →
                         </Link>
                       </div>
                     </div>
@@ -1174,198 +1129,100 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* ── TOTAL & OWNED BADGES SHOWCASE MODAL ───────────────────── */}
+        {/* ── MILESTONES & BADGES MODAL ──────────────────────────────────── */}
         {showBadgesModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/45 backdrop-blur-xs animate-in fade-in duration-200">
-            <div className="bg-white border border-[#CBD5E1] rounded-[32px] max-w-3xl w-full p-5 sm:p-7 shadow-2xl text-[#102B24] max-h-[90vh] flex flex-col">
-              
-              {/* Modal Header */}
-              <div className="flex items-start justify-between pb-4 border-b border-slate-100 shrink-0">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-xs">
+            <div className="bg-white dark:bg-[#0F1B2E] border border-slate-200 dark:border-white/15 rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl text-[#0F1E28] dark:text-white max-h-[88vh] flex flex-col">
+              <div className="flex items-start justify-between pb-4 border-b border-slate-100 dark:border-white/10 shrink-0">
                 <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-2xl">🏆</span>
-                    <h3 className="text-lg sm:text-xl font-black text-[#102B24]">
-                      Total &amp; Owned Engineering Badges
-                    </h3>
-                  </div>
-                  <p className="text-xs text-[#557267] mt-0.5">
-                    Track verified skill honors, systems benchmarks, and portfolio credentials earned across CampusGrow.
+                  <h3 className="text-lg font-bold">Engineering Milestones &amp; Badges</h3>
+                  <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-0.5">
+                    Unlocked directly from verified lessons, streaks, diagnostics, and Project Hub builds.
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowBadgesModal(false)}
-                  className="h-8 w-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-sm font-bold transition cursor-pointer"
-                  title="Close"
+                  className="h-8 w-8 rounded-full bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 flex items-center justify-center text-sm font-bold cursor-pointer"
                 >
                   ✕
                 </button>
               </div>
 
-              {/* Progress Tracker Strip */}
-              <div className="my-4 p-3.5 rounded-2xl bg-[#F4FBF6] border border-[#B9E4C9] shrink-0 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-[#102B24]">
-                      {badges.filter((b) => b.isOwned).length} of {badges.length} Badges Owned
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#16865A] text-white">
-                      {Math.round((badges.filter((b) => b.isOwned).length / badges.length) * 100)}% Completed
-                    </span>
-                  </div>
-                  <span className="text-[11px] font-semibold text-[#557267]">
-                    {badges.filter((b) => !b.isOwned).length} Locked
-                  </span>
-                </div>
-                <div className="w-full bg-white h-2.5 rounded-full overflow-hidden border border-[#B9E4C9]">
-                  <div
-                    className="bg-[#16865A] h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${(badges.filter((b) => b.isOwned).length / badges.length) * 100}%`,
-                    }}
-                  />
-                </div>
+              <div className="flex items-center gap-2 py-3 shrink-0 overflow-x-auto">
+                {(["all", "owned", "locked"] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setBadgesFilter(tab)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
+                      badgesFilter === tab
+                        ? "bg-[#16865A] dark:bg-[#13C995] text-white dark:text-[#08111E]"
+                        : "bg-slate-100 dark:bg-white/5 text-[#4B6370] dark:text-slate-300"
+                    }`}
+                  >
+                    {tab === "all"
+                      ? `All (${badges.length})`
+                      : tab === "owned"
+                      ? `Unlocked (${ownedBadgesCount})`
+                      : `Locked (${badges.length - ownedBadgesCount})`}
+                  </button>
+                ))}
               </div>
 
-              {/* Filter Tabs */}
-              <div className="flex items-center gap-2 pb-3 shrink-0 overflow-x-auto">
-                <button
-                  onClick={() => setBadgesFilter("all")}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer shrink-0 ${
-                    badgesFilter === "all"
-                      ? "bg-[#16865A] text-white shadow-xs"
-                      : "bg-[#FAFCFA] border border-[#CBD5E1] text-[#557267] hover:text-[#102B24]"
-                  }`}
-                >
-                  All Badges ({badges.length})
-                </button>
-                <button
-                  onClick={() => setBadgesFilter("owned")}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer shrink-0 ${
+              <div className="overflow-y-auto pr-1 flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {badges
+                  .filter((b) =>
                     badgesFilter === "owned"
-                      ? "bg-[#16865A] text-white shadow-xs"
-                      : "bg-[#FAFCFA] border border-[#CBD5E1] text-[#557267] hover:text-[#102B24]"
-                  }`}
-                >
-                  ✓ Owned ({badges.filter((b) => b.isOwned).length})
-                </button>
-                <button
-                  onClick={() => setBadgesFilter("locked")}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer shrink-0 ${
-                    badgesFilter === "locked"
-                      ? "bg-[#16865A] text-white shadow-xs"
-                      : "bg-[#FAFCFA] border border-[#CBD5E1] text-[#557267] hover:text-[#102B24]"
-                  }`}
-                >
-                  🔒 Locked ({badges.filter((b) => !b.isOwned).length})
-                </button>
-              </div>
-
-              {/* Scrollable Badges Grid */}
-              <div className="overflow-y-auto pr-1 flex-1 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
-                  {badges
-                    .filter((b) => {
-                      if (badgesFilter === "owned") return b.isOwned;
-                      if (badgesFilter === "locked") return !b.isOwned;
-                      return true;
-                    })
-                    .map((badge) => (
-                      <div
-                        key={badge.id}
-                        className={`rounded-2xl p-4 border transition-all flex flex-col justify-between ${
-                          badge.isOwned
-                            ? "bg-gradient-to-b from-white to-emerald-50/40 border-emerald-300 shadow-2xs hover:border-[#16865A]"
-                            : "bg-[#FAFCFA] border-[#E2EBE5] opacity-85 hover:opacity-100"
-                        }`}
-                      >
-                        <div>
-                          {/* Top row: Icon, tier badge, status */}
-                          <div className="flex items-start justify-between gap-2 mb-2">
-                            <span className="text-3xl shrink-0">{badge.icon}</span>
-                            <div className="flex items-center gap-1.5">
-                              <span
-                                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded-md ${
-                                  badge.tier === "Diamond"
-                                    ? "bg-cyan-100 text-cyan-800 border border-cyan-300"
-                                    : badge.tier === "Platinum"
-                                    ? "bg-purple-100 text-purple-800 border border-purple-300"
-                                    : badge.tier === "Gold"
-                                    ? "bg-amber-100 text-amber-800 border border-amber-300"
-                                    : "bg-slate-100 text-slate-700 border border-slate-300"
-                                }`}
-                              >
-                                {badge.tier}
-                              </span>
-                              <span
-                                className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
-                                  badge.isOwned
-                                    ? "bg-emerald-100 text-[#0B7650] border-emerald-300"
-                                    : "bg-slate-100 text-slate-500 border-slate-200"
-                                }`}
-                              >
-                                {badge.isOwned ? "✓ Owned" : "🔒 Locked"}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Title & Description */}
-                          <h4 className="font-extrabold text-sm text-[#102B24] leading-tight">
-                            {badge.title}
-                          </h4>
-                          <p className="text-[11px] text-[#557267] mt-1 line-clamp-2 leading-relaxed">
-                            {badge.description}
-                          </p>
-
-                          {/* Skills Pills */}
-                          <div className="flex items-center gap-1 flex-wrap mt-2.5">
-                            {badge.skills.map((s) => (
-                              <span
-                                key={s}
-                                className="text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded bg-white border border-[#CBD5E1] text-[#557267]"
-                              >
-                                {s}
-                              </span>
-                            ))}
-                          </div>
+                      ? b.isOwned
+                      : badgesFilter === "locked"
+                      ? !b.isOwned
+                      : true
+                  )
+                  .map((badge) => (
+                    <div
+                      key={badge.id}
+                      className={`rounded-xl p-4 border flex flex-col justify-between gap-3 ${
+                        badge.isOwned
+                          ? "bg-emerald-50/40 dark:bg-[#13C995]/10 border-emerald-200 dark:border-[#13C995]/30"
+                          : "bg-slate-50/70 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/10 opacity-85"
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-2xl">{badge.icon}</span>
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-md ${
+                              badge.isOwned
+                                ? "bg-emerald-100 dark:bg-[#13C995]/20 text-[#0B7650] dark:text-[#13C995]"
+                                : "bg-slate-200/70 dark:bg-white/10 text-slate-600 dark:text-slate-400"
+                            }`}
+                          >
+                            {badge.isOwned ? "Unlocked" : "In Progress"}
+                          </span>
                         </div>
+                        <h4 className="font-semibold text-sm">{badge.title}</h4>
+                        <p className="text-xs text-[#4B6370] dark:text-slate-400 mt-1">
+                          {badge.description}
+                        </p>
+                      </div>
 
-                        {/* Bottom Status / Unlock info */}
-                        <div className="pt-3 mt-3 border-t border-slate-100 text-[10px]">
-                          {badge.isOwned ? (
-                            <span className="font-semibold text-[#16865A] flex items-center gap-1">
-                              <span>✓</span>
-                              <span>Unlocked {badge.unlockedAt || "Verified"}</span>
-                            </span>
-                          ) : (
-                            <div className="space-y-1.5">
-                              <span className="text-[#557267] block">
-                                <strong className="text-[#102B24]">Unlock:</strong> {badge.requirement}
-                              </span>
-                              <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                                <div
-                                  className="bg-amber-500 h-full rounded-full"
-                                  style={{ width: `${badge.progressPercent}%` }}
-                                />
-                              </div>
-                            </div>
-                          )}
+                      <div className="space-y-1.5 pt-2 border-t border-slate-200/60 dark:border-white/10">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-[#4B6370] dark:text-slate-400">
+                            {badge.requirement}
+                          </span>
+                          <span className="font-mono font-semibold">{badge.progressPercent}%</span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#16865A] dark:bg-[#13C995]"
+                            style={{ width: `${badge.progressPercent}%` }}
+                          />
                         </div>
                       </div>
-                    ))}
-                </div>
-              </div>
-
-              {/* Modal Footer */}
-              <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-between shrink-0">
-                <span className="text-xs text-[#557267]">
-                  All badges sync directly with your recruiter profile.
-                </span>
-                <button
-                  onClick={() => setShowBadgesModal(false)}
-                  className="px-4 py-2 rounded-xl bg-[#16865A] hover:bg-[#0B7650] text-white font-bold text-xs transition cursor-pointer shadow-xs"
-                >
-                  Done
-                </button>
+                    </div>
+                  ))}
               </div>
             </div>
           </div>
@@ -1374,7 +1231,7 @@ export default function DashboardPage() {
         <UpgradeModal
           isOpen={upgradeOpen}
           onClose={() => setUpgradeOpen(false)}
-          featureTitle={selectedFeatureForUpgrade}
+          featureTitle="CampusGrow Pro"
         />
       </div>
     </AmbientBackground>

@@ -20,11 +20,11 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className="h-full antialiased font-sans light"
+      className="h-full antialiased font-sans"
       suppressHydrationWarning
     >
       <body
-        className="min-h-full flex flex-col bg-[#E8F5E9] text-[#102B24] selection:bg-[#B9E4C9] selection:text-[#0B7650]"
+        className="min-h-full flex flex-col bg-[#F6FAF8] dark:bg-[#08111E] text-[#0F1E28] dark:text-slate-100 selection:bg-[#B9E4C9] dark:selection:bg-emerald-900 selection:text-[#0B7650] dark:selection:text-emerald-200"
         suppressHydrationWarning
       >
         <AppShell>{children}</AppShell>
