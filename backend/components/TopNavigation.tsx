@@ -17,9 +17,13 @@ function getPageContextLabel(pathname: string): string {
     return "Learning Hub";
   }
   if (pathname.startsWith("/mentor")) return "AI Mentor";
-  if (pathname.startsWith("/project-hub") || pathname.startsWith("/agentkit")) return "Project Hub";
+  if (pathname.startsWith("/studio")) return "Studio";
+  if (pathname.startsWith("/project-hub") || pathname.startsWith("/agentkit")) return "Studio / Project Hub";
+  if (pathname.startsWith("/workspace")) return "Studio / Workspace";
+  if (pathname.startsWith("/quiz")) return "Studio / Quiz Center";
+  if (pathname.startsWith("/community")) return "Studio / Community";
   if (pathname.startsWith("/discover-role") || pathname.startsWith("/career")) return "Role Explorer";
-  if (pathname.startsWith("/cohorts") || pathname.startsWith("/community")) return "Live Cohorts";
+  if (pathname.startsWith("/cohorts")) return "Live Cohorts";
   if (pathname.startsWith("/subscription")) return "Subscription & Credits";
   if (pathname.startsWith("/settings")) return "Settings";
   if (pathname.startsWith("/profile")) return "Student Profile";

@@ -67,6 +67,25 @@ export default function StudioHubPage() {
       cta: "Open Workspace Repos →",
     },
     {
+      id: "quiz-center",
+      title: "Quiz Center — Technical Mastery Drills",
+      category: "build",
+      badge: "10–15 Question Assessments",
+      badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-300",
+      icon: "⚡",
+      href: "/quiz",
+      description:
+        "Test your engineering intuition across Languages, Data Structures, Operating Systems, Databases, and Distributed Systems with interactive multi-question drills.",
+      features: [
+        "10–15 non-repetitive scenario, code trace, and debugging questions",
+        "Instant explanations and best-score star tracking",
+        "Focused pools for Languages, Algorithms, and Systems",
+        "Direct feedback to reinforce weak concepts before interviews",
+      ],
+      image: "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=800&q=80",
+      cta: "Open Quiz Center →",
+    },
+    {
       id: "interview",
       title: "AI Mock Interviews",
       category: "career",
