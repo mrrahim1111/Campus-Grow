@@ -250,11 +250,37 @@ const ALL_CORE_SUBJECTS: CoreSubject[] = [
 ];
 
 export default function LearningHubPage() {
-  const [activeTab, setActiveTab] = useState<"domains" | "subjects">("domains");
+  const [activeTab, setActiveTab] = useState<"domains" | "subjects" | "languages">("domains");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDomainId, setSelectedDomainId] = useState<string>("ALL");
   const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
   const [completedSlugs, setCompletedSlugs] = useState<Set<string>>(new Set());
+
+  const { nextLesson, nextTrackTitle, totalLessonsCount, completedCount } = useMemo(() => {
+    const flattened = ALL_CURRICULUM_TRACKS.flatMap((track) =>
+      track.lessons.map((lesson) => ({
+        lesson,
+        trackTitle: track.title,
+      }))
+    );
+    const doneCount = flattened.filter(
+      ({ lesson }) =>
+        completedSlugs.has(lesson.id) ||
+        completedSlugs.has(lesson.route.replace("/lessons/", ""))
+    ).length;
+    const firstPending =
+      flattened.find(
+        ({ lesson }) =>
+          !completedSlugs.has(lesson.id) &&
+          !completedSlugs.has(lesson.route.replace("/lessons/", ""))
+      ) ?? flattened[0];
+
+    return {
+      nextLesson: firstPending?.lesson ?? null,
+      nextTrackTitle: firstPending?.trackTitle ?? "Foundations",
+      totalLessonsCount: flattened.length,
+      completedCount: doneCount,
+    };
+  }, [completedSlugs]);
 
   useEffect(() => {
     try {
@@ -314,73 +340,122 @@ export default function LearningHubPage() {
       <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-8">
         
         {/* Header Title */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-2 border-b border-slate-200/60">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-200/60">
           <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="px-3 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 uppercase tracking-wider">
-                Universal Knowledge Ecosystem
-              </span>
-              <span className="px-2.5 py-1 text-xs font-bold rounded-full bg-teal-100 text-teal-800 border border-teal-300">
-                Open to All Years & Branches
-              </span>
-            </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-[var(--color-text-dark)] tracking-tight">
-              CampusGrow Learning Hub
+              Learning Hub
             </h1>
-            <p className="text-sm text-[var(--color-text-secondary)] font-medium max-w-3xl leading-relaxed">
-              Explore <strong>all 15 major engineering domains</strong> or jump straight into <strong>any programming language and core CS subject</strong>. No semester lockouts—learn what you need, whenever you want.
+            <p className="text-sm text-[var(--color-text-secondary)] font-medium max-w-2xl leading-relaxed">
+              Continue your next recommended lesson below, or browse by career domain, core CS subject, or programming language.
             </p>
           </div>
 
-          {/* Primary View Switcher */}
-          <div className="p-1 rounded-2xl glass-surface-elevated border border-white/80 shadow flex items-center gap-1 self-start lg:self-auto">
+          <Link
+            href="/courses"
+            className="text-xs font-bold px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-[var(--color-text-dark)] hover:border-emerald-400 hover:text-emerald-800 transition shadow-2xs self-start lg:self-auto"
+          >
+            View 4-Year Roadmap →
+          </Link>
+        </div>
+
+        {/* START HERE / CONTINUE NEXT HERO CARD */}
+        {nextLesson && (
+          <div className="rounded-3xl bg-gradient-to-br from-[#0B2533] via-[#103B3D] to-[#16865A] p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div className="space-y-2.5 max-w-2xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-3 py-1 rounded-full bg-white/15 text-emerald-200 text-[11px] font-extrabold uppercase tracking-wider">
+                    {completedCount === 0 ? "Start Here" : "Continue Next"}
+                  </span>
+                  <span className="text-xs font-semibold text-emerald-100/90">
+                    {nextTrackTitle}
+                  </span>
+                </div>
+
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                  {nextLesson.title}
+                </h2>
+                <p className="text-sm text-white/80 leading-relaxed">
+                  {nextLesson.description}
+                </p>
+
+                <div className="pt-1 flex flex-wrap items-center gap-4 text-xs text-emerald-100 font-semibold">
+                  <span>⏱️ {nextLesson.duration}</span>
+                  <span>🎯 {nextLesson.difficulty}</span>
+                  <span>
+                    ✓ {completedCount} / {totalLessonsCount} curriculum lessons completed
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
+                <Link
+                  href={nextLesson.route}
+                  className="px-6 py-3.5 rounded-2xl bg-white text-[#0B2533] font-extrabold text-sm hover:bg-emerald-50 transition shadow-lg text-center"
+                >
+                  {completedCount === 0 ? "Start First Lesson →" : "Continue Learning →"}
+                </Link>
+                <Link
+                  href="/terminal"
+                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold text-center transition"
+                >
+                  Open Code Lab
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Clear 3-Category Switcher & Search Bar */}
+        <div className="rounded-2xl glass-surface-elevated p-4 border border-white/80 shadow-md flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               onClick={() => setActiveTab("domains")}
-              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                 activeTab === "domains"
                   ? "bg-[#16865A] text-white shadow"
                   : "text-[var(--color-text-secondary)] hover:text-emerald-800 hover:bg-emerald-50"
               }`}
             >
-              <span>🌐 All Domains (15)</span>
+              🌐 Career Domains ({ENGINEERING_DOMAINS.length})
             </button>
             <button
               onClick={() => setActiveTab("subjects")}
-              className={`px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
                 activeTab === "subjects"
                   ? "bg-[#16865A] text-white shadow"
                   : "text-[var(--color-text-secondary)] hover:text-emerald-800 hover:bg-emerald-50"
               }`}
             >
-              <span>📖 Subjects & Languages</span>
+              📚 Core CS Subjects ({ALL_CORE_SUBJECTS.length})
+            </button>
+            <button
+              onClick={() => setActiveTab("languages")}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                activeTab === "languages"
+                  ? "bg-[#16865A] text-white shadow"
+                  : "text-[var(--color-text-secondary)] hover:text-emerald-800 hover:bg-emerald-50"
+              }`}
+            >
+              💻 Languages ({ALL_PROGRAMMING_LANGUAGES.length})
             </button>
           </div>
-        </div>
 
-        {/* Global Search & Quick Filter Bar */}
-        <div className="rounded-2xl glass-surface-elevated p-4 border border-white/80 shadow-md">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-lg">
-              <input
-                type="text"
-                placeholder={
-                  activeTab === "domains"
-                    ? "Search any domain, framework, or technology (e.g. Docker, PyTorch, AI)..."
-                    : "Search any language or subject (e.g. C++, Python, DSA, OS, DBMS)..."
-                }
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl bg-white border border-slate-200 text-[var(--color-text-dark)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-xs"
-              />
-              <span className="absolute left-3 top-2.5 text-slate-400">🔍</span>
-            </div>
-
-            {activeTab === "subjects" && (
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
-                <span>✓ {completedSlugs.size} completed</span>
-                <span className="text-slate-400">· Open any time for revision</span>
-              </div>
-            )}
+          <div className="relative flex-1 lg:max-w-sm">
+            <input
+              type="text"
+              placeholder={
+                activeTab === "domains"
+                  ? "Search domains or tech (e.g. Docker, AI)..."
+                  : activeTab === "subjects"
+                    ? "Search CS subjects (e.g. DSA, OS, DBMS)..."
+                    : "Search languages (e.g. C++, Python, Java)..."
+              }
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl bg-white border border-slate-200 text-[var(--color-text-dark)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-2xs"
+            />
+            <span className="absolute left-3 top-2.5 text-slate-400">🔍</span>
           </div>
         </div>
 
@@ -511,151 +586,148 @@ export default function LearningHubPage() {
           </div>
         )}
 
-        {/* VIEW 2: ALL SUBJECTS & PROGRAMMING LANGUAGES */}
+        {/* VIEW 2: CORE CS SUBJECTS */}
         {activeTab === "subjects" && (
-          <div className="space-y-12 animate-fadeIn">
-            
-            {/* SECTION A: ALL PROGRAMMING LANGUAGES */}
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-extrabold text-[var(--color-text-dark)] flex items-center gap-2">
-                    <span>💻</span>
-                    <span>All Programming Languages ({filteredLanguages.length})</span>
-                  </h2>
-                  <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                    From memory-managed systems code (C, Rust, Go) to high-level dynamic languages (Python, JavaScript, Dart).
-                  </p>
-                </div>
+          <div className="space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-extrabold text-[var(--color-text-dark)] flex items-center gap-2">
+                  <span>📚</span>
+                  <span>Core Computer Science Disciplines ({filteredSubjects.length})</span>
+                </h2>
+                <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
+                  Essential university engineering subjects required for GATE, FAANG placement rounds, and software architecture.
+                </p>
               </div>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-                {filteredLanguages.map((lang) => (
-                  <div
-                    key={lang.id}
-                    className="rounded-3xl glass-surface-elevated p-5 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-3"
-                  >
-                    <div className="space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-2xl">{lang.icon}</span>
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            completedSlugs.has(lang.lessonSlug)
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-slate-100 text-slate-700"
-                          }`}
-                        >
-                          {completedSlugs.has(lang.lessonSlug) ? "✓ Completed · Revise" : "Open Track"}
-                        </span>
-                      </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredSubjects.map((sub) => (
+                <div
+                  key={sub.id}
+                  className="rounded-3xl glass-surface-elevated p-6 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">{sub.icon}</span>
+                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                        {sub.category}
+                      </span>
+                    </div>
 
-                      <div>
-                        <h3 className="text-base font-bold text-[var(--color-text-dark)]">{lang.name}</h3>
-                        <p className="text-[11px] font-semibold text-emerald-800">{lang.paradigm}</p>
-                      </div>
-
-                      <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                        {lang.tagline}
+                    <div>
+                      <h3 className="text-base font-bold text-[var(--color-text-dark)]">{sub.name}</h3>
+                      <p className="text-xs text-[var(--color-text-secondary)] mt-1 leading-relaxed">
+                        {sub.summary}
                       </p>
+                    </div>
 
-                      <div className="space-y-1 pt-1">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase block">Used in industry:</span>
-                        <div className="flex flex-wrap gap-1">
-                          {lang.industryUsage.map((u, i) => (
-                            <span key={i} className="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                              {u}
-                            </span>
-                          ))}
-                        </div>
+                    {/* Core Concepts */}
+                    <div className="space-y-1.5 pt-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase block">Key Concepts:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {sub.coreConcepts.map((c, i) => (
+                          <span key={i} className="text-[11px] font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200/80 px-2 py-0.5 rounded-md">
+                            {c}
+                          </span>
+                        ))}
                       </div>
                     </div>
-
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                      <Link
-                        href={`/lessons/${lang.lessonSlug}`}
-                        className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
-                      >
-                        Start Learning →
-                      </Link>
-                      <Link
-                        href="/terminal"
-                        className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
-                      >
-                        Run in IDE
-                      </Link>
-                    </div>
                   </div>
-                ))}
-              </div>
-            </div>
 
-            {/* SECTION B: ALL CORE CS SUBJECTS */}
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-xl font-extrabold text-[var(--color-text-dark)] flex items-center gap-2">
-                    <span>📚</span>
-                    <span>Core Computer Science Disciplines ({filteredSubjects.length})</span>
-                  </h2>
-                  <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                    Essential university engineering subjects required for GATE, FAANG placement rounds, and software architecture.
-                  </p>
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <Link
+                      href={`/courses`}
+                      className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
+                    >
+                      View Full Curriculum →
+                    </Link>
+                    <Link
+                      href={`/lessons/${sub.lessonSlug}`}
+                      className="text-xs font-bold px-3 py-1.5 rounded-xl btn-emerald-gradient text-white shadow-xs"
+                    >
+                      Open Lessons
+                    </Link>
+                  </div>
                 </div>
-              </div>
+              ))}
+            </div>
+          </div>
+        )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredSubjects.map((sub) => (
-                  <div
-                    key={sub.id}
-                    className="rounded-3xl glass-surface-elevated p-6 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-4"
-                  >
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-2xl">{sub.icon}</span>
-                        <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                          {sub.category}
-                        </span>
-                      </div>
-
-                      <div>
-                        <h3 className="text-base font-bold text-[var(--color-text-dark)]">{sub.name}</h3>
-                        <p className="text-xs text-[var(--color-text-secondary)] mt-1 leading-relaxed">
-                          {sub.summary}
-                        </p>
-                      </div>
-
-                      {/* Core Concepts */}
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[10px] font-bold text-slate-500 uppercase block">Key Concepts:</span>
-                        <div className="flex flex-wrap gap-1">
-                          {sub.coreConcepts.map((c, i) => (
-                            <span key={i} className="text-[11px] font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200/80 px-2 py-0.5 rounded-md">
-                              {c}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                      <Link
-                        href={`/courses`}
-                        className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
-                      >
-                        View Full Curriculum →
-                      </Link>
-                      <Link
-                        href={`/lessons/${sub.lessonSlug}`}
-                        className="text-xs font-bold px-3 py-1.5 rounded-xl btn-emerald-gradient text-white shadow-xs"
-                      >
-                        Open Lessons
-                      </Link>
-                    </div>
-                  </div>
-                ))}
+        {/* VIEW 3: ALL PROGRAMMING LANGUAGES */}
+        {activeTab === "languages" && (
+          <div className="space-y-6 animate-fadeIn">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-xl font-extrabold text-[var(--color-text-dark)] flex items-center gap-2">
+                  <span>💻</span>
+                  <span>All Programming Languages ({filteredLanguages.length})</span>
+                </h2>
+                <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
+                  From memory-managed systems code (C, Rust, Go) to high-level dynamic languages (Python, JavaScript, Dart).
+                </p>
               </div>
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              {filteredLanguages.map((lang) => (
+                <div
+                  key={lang.id}
+                  className="rounded-3xl glass-surface-elevated p-5 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-3"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-2xl">{lang.icon}</span>
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          completedSlugs.has(lang.lessonSlug)
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-slate-100 text-slate-700"
+                        }`}
+                      >
+                        {completedSlugs.has(lang.lessonSlug) ? "✓ Completed · Revise" : "Open Track"}
+                      </span>
+                    </div>
+
+                    <div>
+                      <h3 className="text-base font-bold text-[var(--color-text-dark)]">{lang.name}</h3>
+                      <p className="text-[11px] font-semibold text-emerald-800">{lang.paradigm}</p>
+                    </div>
+
+                    <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                      {lang.tagline}
+                    </p>
+
+                    <div className="space-y-1 pt-1">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase block">Used in industry:</span>
+                      <div className="flex flex-wrap gap-1">
+                        {lang.industryUsage.map((u, i) => (
+                          <span key={i} className="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                            {u}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <Link
+                      href={`/lessons/${lang.lessonSlug}`}
+                      className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
+                    >
+                      Start Learning →
+                    </Link>
+                    <Link
+                      href="/terminal"
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
+                    >
+                      Run in IDE
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

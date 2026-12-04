@@ -1,6 +1,6 @@
 class AppStrings {
   static const String appName = 'CampusGrow';
-  static const String tagline = 'Grow Beyond the Classroom.';
+  static const String tagline = 'Grow Beyond the Campus.';
 
   // Supabase Configuration
   static const String supabaseUrl = 'https://whwtzpizozuuubliwwwi.supabase.co';

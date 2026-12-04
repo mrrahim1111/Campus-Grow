@@ -92,9 +92,23 @@ export async function POST(req: NextRequest) {
 
     const trimmedMsg = message.trim();
     const supabase = await createClient();
-    const {
+    let {
       data: { user },
     } = await supabase.auth.getUser();
+
+    // Support Bearer token authentication for Flutter mobile clients
+    if (!user) {
+      const authHeader = req.headers.get("authorization");
+      const bearerToken = authHeader?.startsWith("Bearer ")
+        ? authHeader.slice(7).trim()
+        : null;
+      if (bearerToken) {
+        const {
+          data: { user: tokenUser },
+        } = await supabaseAdmin.auth.getUser(bearerToken);
+        user = tokenUser;
+      }
+    }
 
     // Load authorized student context from Supabase (never expose private credentials/secrets)
     let dbProfile: { name?: string | null; branch?: string | null; year?: string | null } | null = null;

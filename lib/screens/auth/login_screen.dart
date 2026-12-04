@@ -170,7 +170,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Grow Beyond the Classroom.',
+                  'Grow Beyond the Campus.',
                   style: TextStyle(
                     fontSize: 14,
                     color: AppColors.textSecondary,

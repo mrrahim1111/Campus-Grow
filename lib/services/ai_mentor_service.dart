@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../constants/app_strings.dart';
 
 class AiMentorService {
@@ -11,9 +12,15 @@ class AiMentorService {
     String? year,
   }) async {
     try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      final headers = <String, String>{
+        'Content-Type': 'application/json',
+        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      };
+
       final response = await http.post(
         Uri.parse('${AppStrings.webApiBaseUrl}/api/mentor/chat'),
-        headers: {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode({
           'message': message,
           'persona': persona,
