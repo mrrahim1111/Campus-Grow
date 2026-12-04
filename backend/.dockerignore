@@ -1,0 +1,22 @@
+# Dependencies & build artifacts
+node_modules
+.next
+out
+dist
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Version control & logs
+.git
+.gitignore
+*.log
+npm-debug.log*
+
+# Editor & OS files
+.DS_Store
+.vscode
+.idea
+tsconfig.tsbuildinfo
