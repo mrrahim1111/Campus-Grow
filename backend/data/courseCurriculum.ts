@@ -3457,11 +3457,137 @@ int main() {
   }
 ];
 
+const computingFoundationsLessons: CurriculumLesson[] = [
+  {
+    id: "how-computers-work-binary",
+    title: "How Computers Work: Binary, Logic Gates & CPU Execution",
+    category: "Computing Foundations",
+    description:
+      "Number systems, binary arithmetic, Boolean logic gates, and how CPUs fetch, decode, and execute instructions in memory.",
+    route: "/lessons/how-computers-work-binary",
+    order: 1,
+    duration: "45 min",
+    difficulty: "Beginner",
+    keySkills: ["Binary & Hex", "Logic Gates", "CPU Cycle", "RAM vs Storage"],
+    trackId: "computing-architecture-binary",
+    content: {
+      overview:
+        "Every program you write—whether in C, Python, or JavaScript—is eventually reduced to electrical high/low voltage states representing 1s and 0s. Understanding binary numbers, Boolean logic gates (AND, OR, NOT, XOR), and the Fetch-Decode-Execute cycle removes the mystery behind how software controls physical silicon.",
+      sections: [
+        {
+          title: "1. What is Binary & Why Do Computers Use Base-2?",
+          explanation:
+            "Inside a processor, billions of microscopic transistors act like ultra-fast electrical switches: ON (1) or OFF (0). Using just two voltage states makes hardware immune to small electrical noise. Grouping 8 bits forms 1 byte (capable of representing 0 through 255, or 256 distinct values). Hexadecimal (Base-16, using 0–9 and A–F) is a compact shorthand where every hex digit represents exactly 4 bits.",
+          codeSnippet: `#include <stdio.h>
+
+int main() {
+    unsigned char value = 42; // 00101010 in binary, 0x2A in hex
+    printf("Decimal: %u | Hex: 0x%X | Bitwise AND with 0x0F: %u\\n",
+           value, value, value & 0x0F);
+    return 0;
+}`,
+          language: "c",
+          takeaways: [
+            "1 bit = 0 or 1; 1 byte = 8 bits (256 combinations).",
+            "Hexadecimal (0x2A) maps 1 hex character cleanly to 4 binary bits.",
+            "Common mistake: confusing signed char (-128..127) with unsigned char (0..255) during overflow.",
+          ],
+        },
+        {
+          title: "2. Logic Gates, Fetch-Decode-Execute & Memory Hierarchy",
+          explanation:
+            "Logic gates combine binary signals: AND outputs 1 only if both inputs are 1; OR outputs 1 if either is 1; XOR outputs 1 if inputs differ; NOT flips 0 to 1. Combining millions of gates builds the ALU (Arithmetic Logic Unit) and registers. On every clock tick, the CPU runs Fetch (read next instruction from RAM via Program Counter), Decode (interpret opcode), and Execute (compute in ALU or read/write registers). L1/L2 CPU caches sit closest to the core (nanoseconds), RAM sits next (~100ns), and SSDs persist data across power loss (microseconds).",
+          takeaways: [
+            "ALU + Control Unit + Registers form the core of a CPU.",
+            "RAM is volatile (fast, cleared on power off); SSD/NVMe is non-volatile.",
+            "Edge case: integer overflow occurs when an arithmetic result exceeds the bit width of the register.",
+          ],
+        },
+      ],
+    },
+    quiz: {
+      question: "How many bits make up a single byte, and how many distinct values can an unsigned byte represent?",
+      options: [
+        "8 bits, 256 distinct values (0 to 255)",
+        "4 bits, 16 distinct values",
+        "16 bits, 65,536 distinct values",
+        "10 bits, 1,024 distinct values",
+      ],
+      correctAnswer: "8 bits, 256 distinct values (0 to 255)",
+      explanation: "1 byte equals 8 bits, yielding 2^8 = 256 combinations from 00000000 (0) to 11111111 (255).",
+    },
+  },
+  {
+    id: "internet-web-apps-architecture",
+    title: "Internet Fundamentals & How Web Applications Work",
+    category: "Computing Foundations",
+    description:
+      "DNS resolution, IP/TCP/HTTP request-response lifecycle, browsers vs servers, and full-stack architecture.",
+    route: "/lessons/internet-web-apps-architecture",
+    order: 2,
+    duration: "40 min",
+    difficulty: "Beginner",
+    keySkills: ["DNS", "HTTP/HTTPS", "Client-Server", "Status Codes"],
+    trackId: "computing-architecture-binary",
+    content: {
+      overview:
+        "When you type a URL into a browser, dozens of coordinated steps happen in milliseconds: DNS translates the domain into an IP address, TCP/TLS establishes an encrypted connection, and the browser exchanges HTTP requests and responses with a backend server.",
+      sections: [
+        {
+          title: "1. DNS, TCP/TLS & the HTTP Request-Response Lifecycle",
+          explanation:
+            "Think of DNS as the Internet's phonebook: it turns human-readable hostnames like campus-grow.vercel.app into IP addresses. Next, TCP performs a 3-way handshake (SYN, SYN-ACK, ACK) and TLS encrypts the channel (HTTPS). The browser then sends an HTTP method (GET, POST, PUT, DELETE) with headers and receives a status code: 2xx (Success), 3xx (Redirect), 4xx (Client Error like 401/404), or 5xx (Server Error).",
+          codeSnippet: `# Inspect HTTP headers and status code from a server
+curl -I https://campus-grow.vercel.app/api/health`,
+          language: "bash",
+          takeaways: [
+            "DNS maps domain names to IP addresses before any HTTP packet is sent.",
+            "HTTPS = HTTP encrypted over TLS certificates.",
+            "Common mistake: trusting client-side validation alone—servers must always validate requests too.",
+          ],
+        },
+        {
+          title: "2. Frontend, Backend API & Database Separation",
+          explanation:
+            "A modern web app separates concerns across three layers: (1) Frontend (HTML/CSS/JS/React running in the browser), (2) Backend API (server routes enforcing authentication, business rules, and secrets), and (3) Database (PostgreSQL/Supabase storing durable structured records). Never expose secret API keys or database admin credentials in frontend JavaScript.",
+          takeaways: [
+            "Browsers execute frontend code; backend servers hold secrets and talk to databases.",
+            "Stateless HTTP APIs use tokens or signed cookies to identify authenticated sessions.",
+          ],
+        },
+      ],
+    },
+    quiz: {
+      question: "What is the primary role of DNS when you open a website in your browser?",
+      options: [
+        "Translating a human-readable domain name into a numeric IP address",
+        "Encrypting HTML files on the user's hard drive",
+        "Compiling JavaScript into C++ machine code",
+        "Storing relational database tables in the browser",
+      ],
+      correctAnswer: "Translating a human-readable domain name into a numeric IP address",
+      explanation: "DNS (Domain Name System) resolves domain names such as campus-grow.vercel.app to routable IP addresses.",
+    },
+  },
+];
+
 // ─────────────────────────────────────────────────────────────────────────────
 // ALL REGISTERED CURRICULUM TRACKS ACROSS ALL 4 YEARS
 // ─────────────────────────────────────────────────────────────────────────────
 export const ALL_CURRICULUM_TRACKS: CurriculumTrack[] = [
   // ── YEAR 1: FRESHMAN YEAR ──────────────────────────────────────────────────
+  {
+    id: "computing-architecture-binary",
+    title: "How Computers Work: Binary, Logic Gates & Internet",
+    subtitle: "Number systems, Boolean logic, CPU execution, DNS, HTTP & web app architecture",
+    icon: "🔌",
+    category: "Foundation",
+    year: 1,
+    yearLabel: "Year 1 • Freshman",
+    badge: "Stage 1 Core",
+    description: "Start from absolute zero: understand binary, logic gates, CPU cycles, memory hierarchy, and how the Internet delivers web apps.",
+    lessons: computingFoundationsLessons,
+  },
   {
     id: "c-foundation",
     title: "C Programming & Systems Foundations",

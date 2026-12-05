@@ -81,11 +81,14 @@ export default function LessonPage({
 
   const answeredCount = Object.keys(showResults).length;
   const correctCount = quizList.filter((q, idx) => showResults[idx] && answers[idx] === q.correctAnswer).length;
-  const isMasteryPassed = answeredCount >= 4 && correctCount >= 4;
+  const quizScorePercent = quizList.length > 0 ? Math.round((correctCount / quizList.length) * 100) : 0;
+  const isMasteryPassed = answeredCount >= Math.min(quizList.length, 5) && quizScorePercent >= 70;
 
   const markComplete = () => {
     if (!isMasteryPassed && !completed) {
-      alert("Comprehension Check: Please complete the 5-question quiz and achieve at least 80% (4/5 correct) before marking this lesson complete.");
+      alert(
+        `Comprehension Check: Please complete the quiz (${quizList.length} questions) and achieve at least 70% before marking this lesson complete.`
+      );
       return;
     }
     setCompleted(true);
@@ -226,7 +229,7 @@ export default function LessonPage({
             {/* Badge row */}
             <div className="flex flex-wrap items-center gap-2 mb-4">
               <span className="rounded-full border border-emerald-200 dark:border-[#13C995]/40 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1 text-xs font-black text-emerald-800 dark:text-[#13C995] uppercase tracking-wider">
-                Lesson {lessonNumber} of 10
+                Lesson {lessonNumber}
               </span>
               <span className="rounded-full border border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-950/40 px-3 py-1 text-xs font-bold text-blue-800 dark:text-blue-300">
                 ⏱️ {normalizedDuration}

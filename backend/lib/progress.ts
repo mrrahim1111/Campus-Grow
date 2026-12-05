@@ -2,6 +2,8 @@
 // Tracks day-to-day study with date and day, overall completed lessons with date started to ended,
 // and quiz performance with 5-star ratings for curriculum & career flowchart.
 
+import { createClient } from "@/lib/supabase/client";
+
 export interface LessonProgressRecord {
   lessonId: string;
   lessonTitle: string;
@@ -50,6 +52,8 @@ export const STORAGE_LESSON_PROGRESS = "campusgrow_lesson_progress";
 export const STORAGE_DAILY_LOGS = "campusgrow_daily_progress";
 export const STORAGE_LESSON_STARTS = "campusgrow_lesson_starts";
 export const STORAGE_LAST_VISITED_LESSON = "campusgrow_last_visited_lesson";
+export const STORAGE_SAVED_LESSONS = "campusgrow_saved_lessons";
+export const STORAGE_RECENT_LESSONS = "campusgrow_recent_lessons";
 
 export interface LastVisitedLesson {
   lessonId: string;
@@ -109,10 +113,10 @@ export const MILESTONE_LESSON_MAP: Record<number, string> = {
   14: "web-react-nextjs",
   15: "web-fullstack-capstone",
   16: "placement-two-pointers-sliding-window",
-  17: "placement-dynamic-programming",
+  17: "placement-advanced-patterns",
   18: "system-design-scalability",
-  19: "placement-mock-oa-sprint",
-  20: "placement-resume-offer-negotiation"
+  19: "placement-faang-oa-simulator",
+  20: "placement-star-interviews"
 };
 
 // Aliases mapping
@@ -208,8 +212,54 @@ export function recordLessonStarted(lessonId: string, lessonTitle: string, categ
       visitedAt: now,
     };
     localStorage.setItem(STORAGE_LAST_VISITED_LESSON, JSON.stringify(lastVisited));
+
+    // Maintain recently viewed list (up to 8 unique lessons, newest first)
+    const rawRecent = localStorage.getItem(STORAGE_RECENT_LESSONS);
+    const recentList: LastVisitedLesson[] = rawRecent ? JSON.parse(rawRecent) : [];
+    const filtered = recentList.filter((item) => item.lessonId !== lessonId);
+    filtered.unshift(lastVisited);
+    localStorage.setItem(STORAGE_RECENT_LESSONS, JSON.stringify(filtered.slice(0, 8)));
+
+    // Sync in-progress state to Supabase for authenticated users
+    void syncLessonStartedToSupabase(lessonId, lessonTitle, category, trackName, startsMap[lessonId]);
   } catch {
     // Ignore storage errors
+  }
+}
+
+export function getRecentLessons(): LastVisitedLesson[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_RECENT_LESSONS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function getSavedLessonIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_SAVED_LESSONS);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleSavedLesson(lessonId: string): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const current = getSavedLessonIds();
+    const next = current.includes(lessonId)
+      ? current.filter((id) => id !== lessonId)
+      : [lessonId, ...current];
+    localStorage.setItem(STORAGE_SAVED_LESSONS, JSON.stringify(next));
+    return next;
+  } catch {
+    return [];
   }
 }
 
@@ -317,6 +367,9 @@ export function recordLessonCompleted(
           visitedAt: now.toISOString(),
         } satisfies LastVisitedLesson)
       );
+
+      // 5. Sync completion to Supabase lesson_progress
+      void syncLessonProgressToSupabase(record);
     } catch (e) {
       console.error("Error saving lesson completion:", e);
     }
@@ -340,7 +393,7 @@ function updateDailyLogForToday(item: DailyActivityItem) {
         date: key,
         dayName: DAYS[today.getDay()],
         dayShort: DAYS_SHORT[today.getDay()],
-        dateFormatted: `${MONTHS[today.getDay()]} ${today.getDate()}, ${today.getFullYear()}`,
+        dateFormatted: `${MONTHS[today.getMonth()]} ${today.getDate()}, ${today.getFullYear()}`,
         fullDayLabel: formatFriendlyDate(today),
         isToday: true,
         lessonsCompleted: [],
@@ -369,8 +422,173 @@ function updateDailyLogForToday(item: DailyActivityItem) {
 
     logs[key] = log;
     localStorage.setItem(STORAGE_DAILY_LOGS, JSON.stringify(logs));
+    void syncDailyLogToSupabase(log);
   } catch {
     // Ignore
+  }
+}
+
+async function syncLessonStartedToSupabase(
+  lessonId: string,
+  lessonTitle: string,
+  category: string,
+  trackName: string,
+  startedAt: string
+) {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data: existing } = await supabase
+      .from("lesson_progress")
+      .select("completed")
+      .eq("user_id", user.id)
+      .eq("lesson_id", lessonId)
+      .maybeSingle();
+
+    if (existing?.completed) return;
+
+    await supabase.from("lesson_progress").upsert(
+      {
+        user_id: user.id,
+        lesson_id: lessonId,
+        lesson_title: lessonTitle,
+        category,
+        track_name: trackName,
+        completed: false,
+        date_started: startedAt,
+        status: "in_progress",
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,lesson_id" }
+    );
+  } catch {
+    // Non-blocking cloud sync
+  }
+}
+
+async function syncLessonProgressToSupabase(record: LessonProgressRecord) {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    await supabase.from("lesson_progress").upsert(
+      {
+        user_id: user.id,
+        lesson_id: record.lessonId,
+        lesson_title: record.lessonTitle,
+        category: record.category,
+        track_name: record.trackName,
+        completed: true,
+        date_started: record.dateStarted,
+        date_ended: record.dateEnded,
+        duration_minutes: record.durationMinutes,
+        quiz_score: record.quizScore,
+        quiz_total: record.quizTotal,
+        quiz_percentage: record.quizPercentage,
+        stars: record.stars,
+        performance_tier: record.performanceTier,
+        status: "completed",
+        completed_at: record.dateEnded,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,lesson_id" }
+    );
+  } catch {
+    // Non-blocking cloud sync
+  }
+}
+
+async function syncDailyLogToSupabase(log: DailyProgressLog) {
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+
+    await supabase.from("daily_progress_logs").upsert(
+      {
+        user_id: user.id,
+        log_date: log.date,
+        day_name: log.dayName,
+        day_short: log.dayShort,
+        study_time_minutes: log.studyTimeMinutes,
+        quizzes_taken: log.quizzesTaken,
+        average_quiz_score: log.averageQuizScore,
+        stars_earned: log.starsEarned,
+        goal_met: log.goalMet,
+        status_text: log.statusText,
+        lessons_completed: log.lessonsCompleted,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "user_id,log_date" }
+    );
+  } catch {
+    // Non-blocking cloud sync
+  }
+}
+
+export async function hydrateProgressFromSupabase(): Promise<string[]> {
+  if (typeof window === "undefined") return [];
+  try {
+    const supabase = createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return [];
+
+    const { data: rows } = await supabase
+      .from("lesson_progress")
+      .select("*")
+      .eq("user_id", user.id);
+
+    if (!rows || rows.length === 0) return [];
+
+    const map = getLessonProgressMap();
+    const completedSet = new Set<string>(
+      JSON.parse(localStorage.getItem(STORAGE_COMPLETED_LESSONS) || "[]")
+    );
+
+    for (const row of rows) {
+      if (row.completed && row.lesson_id) {
+        completedSet.add(row.lesson_id);
+        if (!map[row.lesson_id]) {
+          const started = row.date_started || row.completed_at || new Date().toISOString();
+          const ended = row.date_ended || row.completed_at || started;
+          map[row.lesson_id] = {
+            lessonId: row.lesson_id,
+            lessonTitle: row.lesson_title || row.lesson_id,
+            category: row.category || "Engineering",
+            trackName: row.track_name || "Degree Curriculum",
+            dateStarted: started,
+            dateStartedFormatted: formatFriendlyDateTime(new Date(started)),
+            dateEnded: ended,
+            dateEndedFormatted: formatFriendlyDateTime(new Date(ended)),
+            durationMinutes: Number(row.duration_minutes) || 30,
+            quizScore: Number(row.quiz_score) || 0,
+            quizTotal: Number(row.quiz_total) || 5,
+            quizPercentage: Number(row.quiz_percentage) || 0,
+            stars: Number(row.stars) || 3,
+            performanceTier: row.performance_tier || "Good",
+            status: "completed",
+          };
+        }
+      }
+    }
+
+    localStorage.setItem(STORAGE_LESSON_PROGRESS, JSON.stringify(map));
+    const merged = Array.from(completedSet);
+    localStorage.setItem(STORAGE_COMPLETED_LESSONS, JSON.stringify(merged));
+    return merged;
+  } catch {
+    return [];
   }
 }
 

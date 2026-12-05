@@ -20,6 +20,10 @@ import {
   LanguageKey,
   ProjectFile,
 } from "@/lib/workspaceProjects";
+import {
+  buildMultiFilePreviewHtml,
+  buildSecretFreeExportBundle,
+} from "@/lib/workspaceTools";
 
 export default function ProjectHubPage() {
   return (
@@ -53,6 +57,24 @@ interface AgentExecutionStep {
   detail: string;
 }
 
+interface ProjectPlanSpec {
+  title: string;
+  summary: string;
+  requirements: string[];
+  techStack: string[];
+  architecture: string;
+  fileStructure: string[];
+  databaseDesign: string;
+  phases: Array<{
+    id: string;
+    title: string;
+    detail: string;
+    status: "pending" | "running" | "completed" | "failed" | "waiting_for_approval" | "cancelled";
+  }>;
+  recommendedLanguage: LanguageKey;
+  estimatedCredits: number;
+}
+
 interface AgentChatEntry {
   id: string;
   role: "user" | "agent";
@@ -60,6 +82,8 @@ interface AgentChatEntry {
   steps?: AgentExecutionStep[];
   changedFiles?: string[];
   creditsCharged?: number;
+  plan?: ProjectPlanSpec;
+  planPrompt?: string;
 }
 
 interface PendingEstimate {
@@ -155,9 +179,10 @@ function AutonomousProjectHubIDE() {
 
   // Agent Conversation Panel
   const [agentPrompt, setAgentPrompt] = useState("");
-  const [agentMode, setAgentMode] = useState<"create" | "edit" | "debug">("create");
+  const [agentMode, setAgentMode] = useState<"plan" | "create" | "edit" | "debug" | "ask">("plan");
   const [agentHistory, setAgentHistory] = useState<AgentChatEntry[]>([]);
   const agentBottomRef = useRef<HTMLDivElement | null>(null);
+  const agentAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const initial = buildAgentKitProject("High-throughput LRU cache in C11", "c");
@@ -180,6 +205,16 @@ function AutonomousProjectHubIDE() {
 
     refreshCredits();
     loadSavedProjects();
+
+    const onPreviewMessage = (event: MessageEvent) => {
+      if (event.data?.source === "cg-preview" && event.data?.type === "error") {
+        setLastDiagnostics((prev) =>
+          prev ? `${prev}\n[Preview Error] ${event.data.message}` : `[Preview Error] ${event.data.message}`
+        );
+      }
+    };
+    window.addEventListener("message", onPreviewMessage);
+    return () => window.removeEventListener("message", onPreviewMessage);
   }, []);
 
   useEffect(() => {
@@ -493,7 +528,7 @@ function AutonomousProjectHubIDE() {
   // Pre-execution Cost Estimation before project generation
   const requestAgentAction = async (
     promptText: string,
-    modeOverride?: "create" | "edit" | "debug",
+    modeOverride?: "plan" | "create" | "edit" | "debug" | "ask",
     languageOverride?: LanguageKey
   ) => {
     const cleanPrompt = promptText.trim();
@@ -534,14 +569,24 @@ function AutonomousProjectHubIDE() {
     await executeAgentAction(cleanPrompt, modeToRun, languageOverride);
   };
 
+  const cancelAgentRun = () => {
+    if (agentAbortRef.current) {
+      agentAbortRef.current.abort();
+      agentAbortRef.current = null;
+    }
+  };
+
   const executeAgentAction = async (
     promptText: string,
-    modeToRun: "create" | "edit" | "debug",
+    modeToRun: "plan" | "create" | "edit" | "debug" | "ask",
     languageOverride?: LanguageKey
   ) => {
     setPendingEstimate(null);
     setIsGenerating(true);
     setAgentPrompt("");
+
+    const controller = new AbortController();
+    agentAbortRef.current = controller;
 
     const userEntry: AgentChatEntry = {
       id: `u-${Date.now()}`,
@@ -555,6 +600,7 @@ function AutonomousProjectHubIDE() {
       const res = await fetch("/api/agentkit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           prompt: promptText,
           mode: modeToRun,
@@ -563,7 +609,7 @@ function AutonomousProjectHubIDE() {
           projectId: modeToRun === "create" ? undefined : persistedProjectId || undefined,
           operationId,
           existingFiles: modeToRun === "create" ? undefined : activeProject?.files,
-          diagnosticContext: modeToRun === "debug" ? lastDiagnostics : undefined,
+          diagnosticContext: modeToRun === "debug" || modeToRun === "ask" ? lastDiagnostics : undefined,
         }),
       });
 
@@ -586,6 +632,36 @@ function AutonomousProjectHubIDE() {
 
       if (typeof data.remainingCredits === "number") {
         setCreditBalance(data.remainingCredits);
+      }
+
+      if (modeToRun === "plan" && data.plan) {
+        setAgentHistory((prev) => [
+          ...prev,
+          {
+            id: `a-plan-${Date.now()}`,
+            role: "agent",
+            text: `Development Plan ready for "${data.plan.title}". Review the architecture and approve to build.`,
+            steps: data.steps,
+            creditsCharged: data.creditsCharged,
+            plan: data.plan,
+            planPrompt: promptText,
+          },
+        ]);
+        return;
+      }
+
+      if (modeToRun === "ask") {
+        setAgentHistory((prev) => [
+          ...prev,
+          {
+            id: `a-ask-${Date.now()}`,
+            role: "agent",
+            text: data.reply || "No answer returned.",
+            steps: data.steps,
+            creditsCharged: data.creditsCharged,
+          },
+        ]);
+        return;
       }
 
       if (modeToRun === "create") {
@@ -645,30 +721,63 @@ function AutonomousProjectHubIDE() {
         },
       ]);
     } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === "AbortError";
       setAgentHistory((prev) => [
         ...prev,
         {
           id: `a-err-${Date.now()}`,
           role: "agent",
-          text: err instanceof Error ? err.message : "Agent request failed. Any deducted CG Points were refunded.",
+          text: isAbort
+            ? "Agent run cancelled by user."
+            : err instanceof Error
+            ? err.message
+            : "Agent request failed. Any deducted CG Points were refunded.",
         },
       ]);
     } finally {
+      agentAbortRef.current = null;
       setIsGenerating(false);
     }
   };
 
   const handleCaptureSnapshot = () => {
     if (!activeProject) return;
+    const label = `Checkpoint ${snapshots.length + 1}`;
     const snap: ProjectSnapshot = {
       id: `snap_${Date.now()}`,
       timestamp: new Date().toLocaleTimeString(),
-      name: `Checkpoint ${snapshots.length + 1}`,
+      name: label,
       files: JSON.parse(JSON.stringify(activeProject.files)),
     };
     setSnapshots((prev) => [snap, ...prev]);
+    if (persistedProjectId) {
+      void fetch("/api/project-hub/memory", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "snapshot",
+          projectId: persistedProjectId,
+          label,
+          files: activeProject.files,
+        }),
+      }).catch(() => {});
+    }
     setSaveNotice("Snapshot saved ✓");
     setTimeout(() => setSaveNotice(null), 1800);
+  };
+
+  const handleExportProject = () => {
+    if (!activeProject) return;
+    const bundle = buildSecretFreeExportBundle(activeProject.title, activeProject.files);
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${activeProject.title.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "campusgrow-project"}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setSaveNotice("Secret-free bundle exported ✓");
+    setTimeout(() => setSaveNotice(null), 2000);
   };
 
   const handleRollback = (snap: ProjectSnapshot) => {
@@ -728,9 +837,8 @@ function AutonomousProjectHubIDE() {
     ? getFileLanguageBadge(activeTabFile)
     : { label: "Text", icon: "📄" };
 
-  // Build HTML preview document if project contains HTML/CSS/JS or Markdown README
-  const htmlFileKey = Object.keys(activeProject?.files || {}).find((f) => f.endsWith(".html"));
-  const previewHtml = htmlFileKey ? activeProject?.files[htmlFileKey]?.content : null;
+  // Build multi-file HTML/CSS/JS preview document if project contains HTML
+  const previewHtml = activeProject ? buildMultiFilePreviewHtml(activeProject.files) : null;
 
   return (
     <div className="h-screen w-screen bg-[#F8FAFC] dark:bg-[#090F0D] text-[#102B24] dark:text-slate-100 flex flex-col overflow-hidden font-sans">
@@ -800,6 +908,15 @@ function AutonomousProjectHubIDE() {
             className="hidden sm:inline-flex px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 font-bold hover:border-[#16865A] cursor-pointer"
           >
             💾 Save
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportProject}
+            className="hidden md:inline-flex px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 font-bold hover:border-[#16865A] cursor-pointer"
+            title="Export project source (secrets stripped)"
+          >
+            📦 Export
           </button>
 
           <button
@@ -1301,21 +1418,65 @@ function AutonomousProjectHubIDE() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl text-[11px] font-bold">
-                {(["create", "edit", "debug"] as const).map((m) => (
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-900 p-1 rounded-xl text-[11px] font-bold">
                   <button
-                    key={m}
                     type="button"
-                    onClick={() => setAgentMode(m)}
-                    className={`py-1 rounded-lg uppercase cursor-pointer transition ${
-                      agentMode === m
+                    onClick={() => setAgentMode("plan")}
+                    className={`py-1 rounded-lg cursor-pointer transition ${
+                      agentMode === "plan"
                         ? "bg-[#16865A] text-white"
                         : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
                     }`}
                   >
-                    {m}
+                    PLAN
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (agentMode === "plan" || agentMode === "ask") {
+                        setAgentMode("create");
+                      }
+                    }}
+                    className={`py-1 rounded-lg cursor-pointer transition ${
+                      agentMode === "create" || agentMode === "edit" || agentMode === "debug"
+                        ? "bg-[#16865A] text-white"
+                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    AGENT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAgentMode("ask")}
+                    className={`py-1 rounded-lg cursor-pointer transition ${
+                      agentMode === "ask"
+                        ? "bg-[#16865A] text-white"
+                        : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                    }`}
+                  >
+                    ASK
+                  </button>
+                </div>
+
+                {(agentMode === "create" || agentMode === "edit" || agentMode === "debug") && (
+                  <div className="grid grid-cols-3 gap-1 bg-slate-50 dark:bg-slate-950 p-1 rounded-lg text-[10px] font-bold border border-slate-200 dark:border-white/10">
+                    {(["create", "edit", "debug"] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setAgentMode(m)}
+                        className={`py-1 rounded-md uppercase cursor-pointer transition ${
+                          agentMode === m
+                            ? "bg-emerald-100 text-[#0B7650] dark:bg-emerald-950 dark:text-emerald-300"
+                            : "text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1376,6 +1537,60 @@ function AutonomousProjectHubIDE() {
                     }`}
                   >
                     <p className="leading-relaxed whitespace-pre-wrap">{item.text}</p>
+                    {item.plan && (
+                      <div className="p-3 rounded-xl bg-white dark:bg-slate-950 border border-emerald-200 dark:border-emerald-800/50 space-y-2.5 text-[11px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-extrabold text-[#0B7650] dark:text-emerald-300">
+                            {item.plan.title}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                            ~{item.plan.estimatedCredits} CG Pts
+                          </span>
+                        </div>
+                        <p className="text-slate-600 dark:text-slate-300">{item.plan.summary}</p>
+                        <div>
+                          <span className="font-bold text-slate-700 dark:text-slate-200 block">Stack &amp; Architecture:</span>
+                          <p className="text-slate-500 dark:text-slate-400">
+                            {item.plan.techStack.join(" · ")} — {item.plan.architecture}
+                          </p>
+                        </div>
+                        {item.plan.fileStructure.length > 0 && (
+                          <div>
+                            <span className="font-bold text-slate-700 dark:text-slate-200 block">Planned Files:</span>
+                            <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                              {item.plan.fileStructure.join(", ")}
+                            </p>
+                          </div>
+                        )}
+                        <div>
+                          <span className="font-bold text-slate-700 dark:text-slate-200 block">Phases:</span>
+                          <ul className="space-y-1 mt-1">
+                            {item.plan.phases.map((ph) => (
+                              <li key={ph.id} className="text-slate-600 dark:text-slate-300">
+                                • <strong>{ph.title}:</strong> {ph.detail}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        {item.planPrompt && (
+                          <button
+                            type="button"
+                            disabled={isGenerating}
+                            onClick={() => {
+                              setAgentMode("create");
+                              void requestAgentAction(
+                                item.planPrompt!,
+                                "create",
+                                item.plan!.recommendedLanguage
+                              );
+                            }}
+                            className="w-full py-2 rounded-lg bg-[#16865A] hover:bg-[#0B7650] text-white font-extrabold text-[11px] cursor-pointer transition"
+                          >
+                            Approve &amp; Build Project →
+                          </button>
+                        )}
+                      </div>
+                    )}
                     {item.steps && item.steps.length > 0 && (
                       <div className="space-y-1 pt-1 border-t border-slate-200 dark:border-white/10 text-[11px]">
                         {item.steps.map((st, idx) => (
@@ -1403,9 +1618,24 @@ function AutonomousProjectHubIDE() {
                 ))
               )}
               {isGenerating && (
-                <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-xs font-bold text-[#0B7650] dark:text-emerald-300 flex items-center gap-2">
-                  <span className="h-3 w-3 rounded-full border-2 border-[#16865A] border-t-transparent animate-spin" />
-                  <span>Agent executing autonomous loop...</span>
+                <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/40 text-xs font-bold text-[#0B7650] dark:text-emerald-300 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="h-3 w-3 rounded-full border-2 border-[#16865A] border-t-transparent animate-spin" />
+                    <span>
+                      {agentMode === "plan"
+                        ? "Designing architecture plan..."
+                        : agentMode === "ask"
+                        ? "Inspecting workspace..."
+                        : "Agent executing task..."}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={cancelAgentRun}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-extrabold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
                 </div>
               )}
               <div ref={agentBottomRef} />
@@ -1417,7 +1647,11 @@ function AutonomousProjectHubIDE() {
                 value={agentPrompt}
                 onChange={(e) => setAgentPrompt(e.target.value)}
                 placeholder={
-                  agentMode === "create"
+                  agentMode === "plan"
+                    ? "Describe your software idea to generate a reviewable plan..."
+                    : agentMode === "ask"
+                    ? "Ask about any file, bug, or architecture in this workspace..."
+                    : agentMode === "create"
                     ? "Describe the app/system you want the IDE Agent to build..."
                     : agentMode === "edit"
                     ? "Describe a feature to add or change in the current project..."
@@ -1431,7 +1665,11 @@ function AutonomousProjectHubIDE() {
                 onClick={() => requestAgentAction(agentPrompt)}
                 className="w-full py-2.5 rounded-xl bg-[#16865A] hover:bg-[#0B7650] disabled:opacity-40 text-white text-xs font-extrabold cursor-pointer transition"
               >
-                {agentMode === "create"
+                {agentMode === "plan"
+                  ? "Generate Development Plan →"
+                  : agentMode === "ask"
+                  ? "Ask Workspace Assistant →"
+                  : agentMode === "create"
                   ? "Estimate & Build Project →"
                   : agentMode === "edit"
                   ? "Apply Targeted Edit →"
@@ -1513,7 +1751,7 @@ function AutonomousProjectHubIDE() {
                   href="/subscription"
                   className="px-4 py-2 rounded-xl text-xs font-extrabold bg-amber-500 text-slate-950"
                 >
-                  Upgrade Credits →
+                  Upgrade CG Points →
                 </Link>
               )}
             </div>

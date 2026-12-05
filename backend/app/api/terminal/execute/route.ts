@@ -11,6 +11,24 @@ const MAX_CODE_BYTES = 256 * 1024; // 256 KB max single source size
 const MAX_WORKSPACE_BYTES = 1024 * 1024; // 1 MB max multi-file sandbox size
 const MAX_OUTPUT_BYTES = 64 * 1024; // 64 KB output buffer cap
 const EXEC_TIMEOUT_MS = 5000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_EXECS = 25;
+
+const executionRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(req: Request): boolean {
+  const fwd = req.headers.get("x-forwarded-for") || "local";
+  const key = fwd.split(",")[0].trim() || "local";
+  const now = Date.now();
+  const entry = executionRateMap.get(key);
+  if (!entry || now > entry.resetAt) {
+    executionRateMap.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  if (entry.count >= RATE_LIMIT_MAX_EXECS) return true;
+  entry.count += 1;
+  return false;
+}
 
 function createIsolatedEnv(sandboxDir: string): NodeJS.ProcessEnv {
   return {
@@ -127,6 +145,19 @@ export async function POST(req: Request) {
   let sandboxDir: string | null = null;
 
   try {
+    if (isRateLimited(req)) {
+      return NextResponse.json(
+        {
+          success: false,
+          stdout: "",
+          stderr: "Sandbox rate limit exceeded (max 25 executions per minute). Please wait briefly.",
+          exitCode: 429,
+          executionTimeMs: 0,
+        },
+        { status: 429 }
+      );
+    }
+
     const body: ExecuteRequest = await req.json();
     const { language, code = "", stdin = "", files, entryFile } = body;
     const sourceCode = code || body.command || "";

@@ -1,736 +1,597 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import AmbientBackground from "@/components/AmbientBackground";
-import { ENGINEERING_DOMAINS, getAllHubCourses } from "@/data/engineeringHub";
-import { ALL_CURRICULUM_TRACKS } from "@/data/courseCurriculum";
-
-interface ProgrammingLanguage {
-  id: string;
-  name: string;
-  icon: string;
-  paradigm: string;
-  tagline: string;
-  industryUsage: string[];
-  lessonSlug: string;
-}
-
-interface CoreSubject {
-  id: string;
-  name: string;
-  icon: string;
-  category: "Fundamentals" | "Systems" | "Architecture" | "Data";
-  summary: string;
-  coreConcepts: string[];
-  trackId: string;
-  lessonSlug: string;
-}
-
-const ALL_PROGRAMMING_LANGUAGES: ProgrammingLanguage[] = [
-  {
-    id: "c",
-    name: "C Programming",
-    icon: "🇨",
-    paradigm: "Procedural & Memory Management",
-    tagline: "The mother of modern languages. Pointers, memory allocation, and kernel systems.",
-    industryUsage: ["Linux Kernel", "Embedded Systems", "Operating Systems", "Game Engines"],
-    lessonSlug: "c-programming",
-  },
-  {
-    id: "cpp",
-    name: "C++ (Modern C++20)",
-    icon: "⚡",
-    paradigm: "Multi-paradigm & High Performance",
-    tagline: "Ultra high-speed computing, Standard Template Library (STL), and competitive programming.",
-    industryUsage: ["High-Frequency Trading", "Robotics", "Competitive Programming", "Browsers"],
-    lessonSlug: "programming-fundamentals",
-  },
-  {
-    id: "python",
-    name: "Python 3",
-    icon: "🐍",
-    paradigm: "Interpreted & Object-Oriented",
-    tagline: "The global language for AI, data science, automation, and backend web APIs.",
-    industryUsage: ["Machine Learning", "Generative AI", "Data Analytics", "FastAPI / Django"],
-    lessonSlug: "variables-data-types",
-  },
-  {
-    id: "java",
-    name: "Java (Enterprise)",
-    icon: "☕",
-    paradigm: "Object-Oriented & JVM",
-    tagline: "Robust enterprise banking, high-concurrency backends, and Spring Boot microservices.",
-    industryUsage: ["Enterprise Banking", "Spring Boot", "Android", "Big Data (Apache Spark)"],
-    lessonSlug: "oop-classes-objects",
-  },
-  {
-    id: "javascript",
-    name: "JavaScript (ES2024)",
-    icon: "🟨",
-    paradigm: "Event-Driven & Asynchronous",
-    tagline: "The bedrock of modern web development, browsers, Node.js, and interactive UIs.",
-    industryUsage: ["Full-Stack Web", "Node.js", "Express", "Browser APIs"],
-    lessonSlug: "web-react-nextjs",
-  },
-  {
-    id: "typescript",
-    name: "TypeScript",
-    icon: "🔷",
-    paradigm: "Typed JavaScript Superset",
-    tagline: "Type safety, compile-time contracts, and scalable large-scale software engineering.",
-    industryUsage: ["Next.js", "React", "Enterprise Full-Stack", "Node.js Backends"],
-    lessonSlug: "web-react-nextjs",
-  },
-  {
-    id: "golang",
-    name: "Go (Golang)",
-    icon: "🐹",
-    paradigm: "Concurrent & Compiled",
-    tagline: "Designed by Google for high-scale network services, goroutines, and Kubernetes.",
-    industryUsage: ["Docker / Kubernetes", "Cloud Microservices", "High-Throughput APIs"],
-    lessonSlug: "cloud-docker-containers",
-  },
-  {
-    id: "rust",
-    name: "Rust",
-    icon: "🦀",
-    paradigm: "Memory-Safe Systems Programming",
-    tagline: "Zero-cost abstractions, borrow checker memory safety, and blazingly fast binaries.",
-    industryUsage: ["Linux Kernel", "WebAssembly", "Cryptography", "High-Scale Infrastructure"],
-    lessonSlug: "pointers-mini-project",
-  },
-  {
-    id: "sql",
-    name: "SQL & Relational Databases",
-    icon: "🗄️",
-    paradigm: "Declarative Query Language",
-    tagline: "Relational database modeling, complex joins, indexing, and ACID transaction control.",
-    industryUsage: ["PostgreSQL", "MySQL", "Data Warehousing", "Supabase"],
-    lessonSlug: "dbms-sql-foundations",
-  },
-  {
-    id: "kotlin",
-    name: "Kotlin",
-    icon: "🟣",
-    paradigm: "Modern JVM & Android First",
-    tagline: "Concise, expressive, null-safe language for modern Android and server-side JVM apps.",
-    industryUsage: ["Modern Android", "Jetpack Compose", "Server-Side Spring Boot"],
-    lessonSlug: "oop-classes-objects",
-  },
-  {
-    id: "dart",
-    name: "Dart & Flutter",
-    icon: "🎯",
-    paradigm: "Client-Optimized OOP",
-    tagline: "Fast cross-platform app development for iOS, Android, web, and desktop from a single codebase.",
-    industryUsage: ["Flutter", "Cross-Platform Mobile Apps", "Web UIs"],
-    lessonSlug: "web-react-nextjs",
-  },
-  {
-    id: "bash",
-    name: "Bash & Linux Shell Scripting",
-    icon: "🐚",
-    paradigm: "Command-Line Automation",
-    tagline: "Master Linux piping, environment automation, cron jobs, and DevOps workflows.",
-    industryUsage: ["DevOps Automation", "Server Administration", "CI/CD Pipelines"],
-    lessonSlug: "terminal-cli-basics",
-  },
-  {
-    id: "r",
-    name: "R Language",
-    icon: "📈",
-    paradigm: "Statistical & Matrix Computing",
-    tagline: "Data modeling, statistical hypothesis testing, and academic data visualization.",
-    industryUsage: ["Statistical Research", "Bioinformatics", "Data Analytics"],
-    lessonSlug: "ai-data-science-pandas",
-  },
-  {
-    id: "swift",
-    name: "Swift",
-    icon: "🍎",
-    paradigm: "Safe & Fast Apple Native",
-    tagline: "Native app development for Apple ecosystem (iOS, iPadOS, macOS, watchOS, VisionOS).",
-    industryUsage: ["iOS Apps", "SwiftUI", "macOS Software"],
-    lessonSlug: "oop-classes-objects",
-  },
-];
-
-const ALL_CORE_SUBJECTS: CoreSubject[] = [
-  {
-    id: "dsa",
-    name: "Data Structures & Algorithms (DSA)",
-    icon: "🧩",
-    category: "Fundamentals",
-    summary: "Arrays, Linked Lists, Trees, Graphs, Dynamic Programming, and Big-O Space/Time Analysis.",
-    coreConcepts: ["Big-O Complexity", "Trees & BST", "Graph Traversals (BFS/DFS)", "Dynamic Programming", "Heaps & Hash Tables"],
-    trackId: "dsa-mastery",
-    lessonSlug: "dsa-arrays-complexity",
-  },
-  {
-    id: "dbms",
-    name: "Database Management Systems (DBMS)",
-    icon: "💾",
-    category: "Data",
-    summary: "Relational algebra, normalization (1NF to BCNF), B-Tree indexing, transactions, and concurrency.",
-    coreConcepts: ["ACID Properties", "Normalization", "B+ Tree Indexing", "SQL Joins & Triggers", "Transaction Isolation Levels"],
-    trackId: "dbms-foundations",
-    lessonSlug: "dbms-sql-foundations",
-  },
-  {
-    id: "os",
-    name: "Operating Systems & Linux Internals",
-    icon: "🖥️",
-    category: "Systems",
-    summary: "Process scheduling, virtual memory paging, multithreading synchronization, and file system inodes.",
-    coreConcepts: ["Process vs Thread", "Virtual Memory & Paging", "Mutex, Semaphores & Deadlocks", "Context Switching", "System Calls"],
-    trackId: "os-networks",
-    lessonSlug: "os-processes-threads",
-  },
-  {
-    id: "cn",
-    name: "Computer Networks & Protocols",
-    icon: "🌐",
-    category: "Systems",
-    summary: "OSI & TCP/IP models, routing protocols, TCP handshake, HTTP/3, WebSockets, and DNS resolution.",
-    coreConcepts: ["TCP vs UDP", "Three-Way Handshake", "DNS & IP Routing", "HTTP/2 & HTTP/3", "Sockets & SSL/TLS"],
-    trackId: "os-networks",
-    lessonSlug: "networks-tcp-ip-sockets",
-  },
-  {
-    id: "oop",
-    name: "Object-Oriented Programming (OOP)",
-    icon: "🧱",
-    category: "Fundamentals",
-    summary: "Encapsulation, inheritance, polymorphism, abstraction, and real-world design modeling.",
-    coreConcepts: ["Four Pillars of OOP", "Interfaces & Abstract Classes", "Method Overriding & Overloading", "Composition vs Inheritance"],
-    trackId: "oop-mastery",
-    lessonSlug: "oop-classes-objects",
-  },
-  {
-    id: "system-design",
-    name: "System Design (LLD & HLD)",
-    icon: "🏗️",
-    category: "Architecture",
-    summary: "High-scale distributed systems, microservices, load balancing, sharding, caching, and SOLID principles.",
-    coreConcepts: ["Load Balancers", "Consistent Hashing", "Database Sharding & Replication", "Caching Strategies (Redis)", "Kafka Event Streams"],
-    trackId: "system-design",
-    lessonSlug: "system-design-architectures",
-  },
-  {
-    id: "coa",
-    name: "Computer Organization & Architecture (COA)",
-    icon: "⚙️",
-    category: "Systems",
-    summary: "CPU instruction cycle, pipelining hazards, cache memory hierarchy, and memory mapped I/O.",
-    coreConcepts: ["Instruction Pipeline", "Cache Hit/Miss & L1/L2/L3", "ALU & Registers", "Von Neumann Architecture", "Assembly Language"],
-    trackId: "engineering-essentials",
-    lessonSlug: "c-programming",
-  },
-  {
-    id: "toc",
-    name: "Compiler Design & Theory of Computation",
-    icon: "📜",
-    category: "Fundamentals",
-    summary: "Finite automata, regular expressions, context-free grammars, lexical analysis, and AST parsing.",
-    coreConcepts: ["DFA & NFA", "Turing Machines & Computability", "Lexical Analysis & Lex", "AST Parsing", "Code Optimization"],
-    trackId: "advanced-algorithms-theory",
-    lessonSlug: "programming-fundamentals",
-  },
-  {
-    id: "software-engineering",
-    name: "Software Engineering & Clean Code",
-    icon: "🛠️",
-    category: "Architecture",
-    summary: "Git version control, CI/CD pipelines, automated unit testing, agile sprints, and refactoring.",
-    coreConcepts: ["Git & GitHub Workflows", "Unit & Integration Testing", "CI/CD Automation", "Design Patterns", "Agile & Scrum"],
-    trackId: "engineering-essentials",
-    lessonSlug: "git-github-foundations",
-  },
-];
+import { useSupabaseUser } from "@/hooks/useSupabaseUser";
+import {
+  LEARNING_STAGES,
+  getRecommendedNextLesson,
+  type StageCourse,
+} from "@/data/learningStages";
+import {
+  STORAGE_COMPLETED_LESSONS,
+  getLastVisitedLesson,
+  getRecentLessons,
+  getSavedLessonIds,
+  hydrateProgressFromSupabase,
+  toggleSavedLesson,
+  type LastVisitedLesson,
+} from "@/lib/progress";
 
 export default function LearningHubPage() {
-  const [activeTab, setActiveTab] = useState<"domains" | "subjects" | "languages">("domains");
+  const { profile, user } = useSupabaseUser();
   const [searchQuery, setSearchQuery] = useState("");
-  const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
   const [completedSlugs, setCompletedSlugs] = useState<Set<string>>(new Set());
-
-  const { nextLesson, nextTrackTitle, totalLessonsCount, completedCount } = useMemo(() => {
-    const flattened = ALL_CURRICULUM_TRACKS.flatMap((track) =>
-      track.lessons.map((lesson) => ({
-        lesson,
-        trackTitle: track.title,
-      }))
-    );
-    const doneCount = flattened.filter(
-      ({ lesson }) =>
-        completedSlugs.has(lesson.id) ||
-        completedSlugs.has(lesson.route.replace("/lessons/", ""))
-    ).length;
-    const firstPending =
-      flattened.find(
-        ({ lesson }) =>
-          !completedSlugs.has(lesson.id) &&
-          !completedSlugs.has(lesson.route.replace("/lessons/", ""))
-      ) ?? flattened[0];
-
-    return {
-      nextLesson: firstPending?.lesson ?? null,
-      nextTrackTitle: firstPending?.trackTitle ?? "Foundations",
-      totalLessonsCount: flattened.length,
-      completedCount: doneCount,
-    };
-  }, [completedSlugs]);
+  const [savedIds, setSavedIds] = useState<string[]>([]);
+  const [recentLessons, setRecentLessons] = useState<LastVisitedLesson[]>([]);
+  const [lastVisited, setLastVisited] = useState<LastVisitedLesson | null>(null);
+  const [expandedStageIds, setExpandedStageIds] = useState<Set<string>>(
+    new Set(["stage-1-foundations", "stage-2-languages"])
+  );
+  const [expandedCourseIds, setExpandedCourseIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     try {
-      const saved = JSON.parse(localStorage.getItem("completedLessons") || "[]");
+      const saved = JSON.parse(localStorage.getItem(STORAGE_COMPLETED_LESSONS) || "[]");
       if (Array.isArray(saved)) {
         setCompletedSlugs(new Set(saved));
       }
     } catch {
-      // ignore storage read error
+      // ignore storage errors
     }
+    setSavedIds(getSavedLessonIds());
+    setRecentLessons(getRecentLessons());
+    setLastVisited(getLastVisitedLesson());
+
+    void hydrateProgressFromSupabase().then((merged) => {
+      if (merged.length > 0) {
+        setCompletedSlugs(new Set(merged));
+      }
+    });
   }, []);
 
-  // Filtered Domains
-  const filteredDomains = useMemo(() => {
-    return ENGINEERING_DOMAINS.filter((d) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesTitle = d.title.toLowerCase().includes(q);
-        const matchesDesc = d.description.toLowerCase().includes(q);
-        const matchesTech = d.technologies.some((t) => t.toLowerCase().includes(q));
-        if (!matchesTitle && !matchesDesc && !matchesTech) return false;
-      }
-      return true;
-    });
+  const studentName =
+    profile?.name ||
+    (user?.user_metadata?.name as string | undefined) ||
+    "Engineer";
+  const studentYear = profile?.year || "1st Year";
+  const studentBranch = profile?.branch || "Computer Science";
+
+  const recommendation = useMemo(
+    () =>
+      getRecommendedNextLesson({
+        completedSlugs,
+        year: studentYear,
+        branch: studentBranch,
+      }),
+    [completedSlugs, studentYear, studentBranch]
+  );
+
+  const filteredStages = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return LEARNING_STAGES;
+
+    return LEARNING_STAGES.map((stage) => {
+      const stageMatch =
+        stage.title.toLowerCase().includes(q) ||
+        stage.description.toLowerCase().includes(q);
+      const matchingCourses = stage.courses.filter(
+        (course) =>
+          stageMatch ||
+          course.title.toLowerCase().includes(q) ||
+          course.description.toLowerCase().includes(q) ||
+          course.lessons.some((l) => l.title.toLowerCase().includes(q))
+      );
+      return { ...stage, courses: matchingCourses };
+    }).filter((s) => s.courses.length > 0);
   }, [searchQuery]);
 
-  // Filtered Languages
-  const filteredLanguages = useMemo(() => {
-    return ALL_PROGRAMMING_LANGUAGES.filter((lang) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = lang.name.toLowerCase().includes(q);
-        const matchesTagline = lang.tagline.toLowerCase().includes(q);
-        const matchesUsage = lang.industryUsage.some((u) => u.toLowerCase().includes(q));
-        if (!matchesName && !matchesTagline && !matchesUsage) return false;
-      }
-      return true;
-    });
-  }, [searchQuery]);
+  const savedLessonsList = useMemo(() => {
+    const all = LEARNING_STAGES.flatMap((s) =>
+      s.courses.flatMap((c) => c.lessons)
+    );
+    return all.filter((l) => savedIds.includes(l.id));
+  }, [savedIds]);
 
-  // Filtered Core Subjects
-  const filteredSubjects = useMemo(() => {
-    return ALL_CORE_SUBJECTS.filter((sub) => {
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchesName = sub.name.toLowerCase().includes(q);
-        const matchesSummary = sub.summary.toLowerCase().includes(q);
-        const matchesConcepts = sub.coreConcepts.some((c) => c.toLowerCase().includes(q));
-        if (!matchesName && !matchesSummary && !matchesConcepts) return false;
-      }
-      return true;
+  function toggleStage(stageId: string) {
+    setExpandedStageIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(stageId)) next.delete(stageId);
+      else next.add(stageId);
+      return next;
     });
-  }, [searchQuery]);
+  }
+
+  function toggleCourse(courseId: string) {
+    setExpandedCourseIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(courseId)) next.delete(courseId);
+      else next.add(courseId);
+      return next;
+    });
+  }
+
+  function handleBookmark(lessonId: string) {
+    setSavedIds(toggleSavedLesson(lessonId));
+  }
+
+  function getCourseStats(course: StageCourse) {
+    const total = course.lessons.length;
+    const done = course.lessons.filter(
+      (l) =>
+        completedSlugs.has(l.id) ||
+        completedSlugs.has(l.route.replace("/lessons/", ""))
+    ).length;
+    const nextLesson =
+      course.lessons.find(
+        (l) =>
+          !completedSlugs.has(l.id) &&
+          !completedSlugs.has(l.route.replace("/lessons/", ""))
+      ) || course.lessons[0];
+    return { total, done, nextLesson };
+  }
+
+  const overallPercent =
+    recommendation && recommendation.totalPublishedLessons > 0
+      ? Math.round(
+          (recommendation.completedCount / recommendation.totalPublishedLessons) *
+            100
+        )
+      : 0;
 
   return (
     <AmbientBackground intensity="catalog">
-      <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-8">
-        
-        {/* Header Title */}
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-200/60">
+      <div className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full space-y-6">
+        {/* 1. Personalized Welcome + Year + Overall Progress */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-200/70 dark:border-slate-800">
           <div className="space-y-1">
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-[var(--color-text-dark)] tracking-tight">
-              Learning Hub
+            <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              {studentYear} • {studentBranch}
+            </p>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--color-text-dark)] tracking-tight">
+              Welcome back, {studentName} — Learning Hub
             </h1>
-            <p className="text-sm text-[var(--color-text-secondary)] font-medium max-w-2xl leading-relaxed">
-              Continue your next recommended lesson below, or browse by career domain, core CS subject, or programming language.
+            <p className="text-sm text-[var(--color-text-secondary)] max-w-2xl">
+              One structured 11-stage engineering journey from computing fundamentals to production systems and career readiness.
             </p>
           </div>
 
-          <Link
-            href="/courses"
-            className="text-xs font-bold px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-[var(--color-text-dark)] hover:border-emerald-400 hover:text-emerald-800 transition shadow-2xs self-start lg:self-auto"
-          >
-            View 4-Year Roadmap →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+            <Link
+              href="/progress"
+              className="text-xs font-bold px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[var(--color-text-dark)] hover:border-emerald-400 transition"
+            >
+              Learning History →
+            </Link>
+            <Link
+              href="/explore"
+              className="text-xs font-bold px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[var(--color-text-dark)] hover:border-emerald-400 transition"
+            >
+              Browse Domains
+            </Link>
+          </div>
         </div>
 
-        {/* START HERE / CONTINUE NEXT HERO CARD */}
-        {nextLesson && (
-          <div className="rounded-3xl bg-gradient-to-br from-[#0B2533] via-[#103B3D] to-[#16865A] p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-              <div className="space-y-2.5 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-3 py-1 rounded-full bg-white/15 text-emerald-200 text-[11px] font-extrabold uppercase tracking-wider">
-                    {completedCount === 0 ? "Start Here" : "Continue Next"}
-                  </span>
-                  <span className="text-xs font-semibold text-emerald-100/90">
-                    {nextTrackTitle}
-                  </span>
-                </div>
-
-                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                  {nextLesson.title}
-                </h2>
-                <p className="text-sm text-white/80 leading-relaxed">
-                  {nextLesson.description}
-                </p>
-
-                <div className="pt-1 flex flex-wrap items-center gap-4 text-xs text-emerald-100 font-semibold">
-                  <span>⏱️ {nextLesson.duration}</span>
-                  <span>🎯 {nextLesson.difficulty}</span>
-                  <span>
-                    ✓ {completedCount} / {totalLessonsCount} curriculum lessons completed
-                  </span>
-                </div>
-              </div>
-
-              <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-3 shrink-0">
-                <Link
-                  href={nextLesson.route}
-                  className="px-6 py-3.5 rounded-2xl bg-white text-[#0B2533] font-extrabold text-sm hover:bg-emerald-50 transition shadow-lg text-center"
-                >
-                  {completedCount === 0 ? "Start First Lesson →" : "Continue Learning →"}
-                </Link>
-                <Link
-                  href="/terminal"
-                  className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold text-center transition"
-                >
-                  Open Code Lab
-                </Link>
-              </div>
+        {/* Overall Progress Bar */}
+        {recommendation && (
+          <div className="rounded-2xl glass-surface-elevated p-4 border border-white/80 dark:border-slate-800 shadow-sm space-y-2">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-[var(--color-text-dark)]">
+                Overall Engineering Curriculum Progress
+              </span>
+              <span className="text-emerald-700 dark:text-emerald-400">
+                {recommendation.completedCount} / {recommendation.totalPublishedLessons} published lessons ({overallPercent}%)
+              </span>
+            </div>
+            <div className="h-2.5 w-full rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-[#16865A] to-[#4ADE80] transition-all duration-500"
+                style={{ width: `${overallPercent}%` }}
+              />
             </div>
           </div>
         )}
 
-        {/* Clear 3-Category Switcher & Search Bar */}
-        <div className="rounded-2xl glass-surface-elevated p-4 border border-white/80 shadow-md flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <button
-              onClick={() => setActiveTab("domains")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                activeTab === "domains"
-                  ? "bg-[#16865A] text-white shadow"
-                  : "text-[var(--color-text-secondary)] hover:text-emerald-800 hover:bg-emerald-50"
-              }`}
-            >
-              🌐 Career Domains ({ENGINEERING_DOMAINS.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("subjects")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                activeTab === "subjects"
-                  ? "bg-[#16865A] text-white shadow"
-                  : "text-[var(--color-text-secondary)] hover:text-emerald-800 hover:bg-emerald-50"
-              }`}
-            >
-              📚 Core CS Subjects ({ALL_CORE_SUBJECTS.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("languages")}
-              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                activeTab === "languages"
-                  ? "bg-[#16865A] text-white shadow"
-                  : "text-[var(--color-text-secondary)] hover:text-emerald-800 hover:bg-emerald-50"
-              }`}
-            >
-              💻 Languages ({ALL_PROGRAMMING_LANGUAGES.length})
-            </button>
+        {/* 2. Continue Learning & Recommended Next Lesson */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {/* Continue Learning */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#0B2533] via-[#103B3D] to-[#16865A] p-6 text-white shadow-lg flex flex-col justify-between gap-4">
+            <div className="space-y-2">
+              <span className="inline-block px-2.5 py-1 rounded-full bg-white/15 text-emerald-200 text-[10px] font-extrabold uppercase tracking-wider">
+                Continue Learning
+              </span>
+              {lastVisited ? (
+                <>
+                  <p className="text-xs text-emerald-100/85 font-semibold">
+                    {lastVisited.trackName}
+                  </p>
+                  <h2 className="text-xl font-extrabold leading-snug">
+                    {lastVisited.lessonTitle}
+                  </h2>
+                </>
+              ) : recommendation ? (
+                <>
+                  <p className="text-xs text-emerald-100/85 font-semibold">
+                    {recommendation.courseTitle}
+                  </p>
+                  <h2 className="text-xl font-extrabold leading-snug">
+                    {recommendation.lesson.title}
+                  </h2>
+                </>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href={
+                  lastVisited
+                    ? `/lessons/${lastVisited.lessonId}`
+                    : recommendation?.lesson.route || "/lessons/programming-fundamentals"
+                }
+                className="px-5 py-2.5 rounded-xl bg-white text-[#0B2533] font-extrabold text-xs hover:bg-emerald-50 transition"
+              >
+                {lastVisited ? "Resume Lesson →" : "Start First Lesson →"}
+              </Link>
+              <Link
+                href="/terminal"
+                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition"
+              >
+                Open Code Lab
+              </Link>
+            </div>
           </div>
 
-          <div className="relative flex-1 lg:max-w-sm">
+          {/* Recommended Next Lesson */}
+          {recommendation && (
+            <div className="rounded-3xl glass-surface-elevated p-6 border border-white/80 dark:border-slate-800 shadow-md flex flex-col justify-between gap-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-extrabold uppercase tracking-wider">
+                    Recommended Next
+                  </span>
+                  <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                    ⏱️ {recommendation.lesson.duration}
+                  </span>
+                </div>
+                <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                  {recommendation.stageTitle}
+                </p>
+                <h2 className="text-lg font-extrabold text-[var(--color-text-dark)]">
+                  {recommendation.lesson.title}
+                </h2>
+                <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                  {recommendation.reason}
+                </p>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 dark:border-slate-800">
+                <span className="text-[11px] font-semibold text-[var(--color-text-secondary)]">
+                  Course: {recommendation.courseTitle}
+                </span>
+                <Link
+                  href={recommendation.lesson.route}
+                  className="px-4 py-2 rounded-xl btn-emerald-gradient text-white text-xs font-bold"
+                >
+                  Open Lesson →
+                </Link>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 3. Recently Viewed & Saved Lessons */}
+        {(recentLessons.length > 0 || savedLessonsList.length > 0) && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {recentLessons.length > 0 && (
+              <div className="rounded-2xl glass-surface-elevated p-4 border border-white/80 dark:border-slate-800 space-y-2.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                  Recently Viewed
+                </h3>
+                <div className="space-y-1.5">
+                  {recentLessons.slice(0, 3).map((item) => (
+                    <Link
+                      key={item.lessonId}
+                      href={`/lessons/${item.lessonId}`}
+                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-400 transition text-xs"
+                    >
+                      <span className="font-bold text-[var(--color-text-dark)] truncate pr-2">
+                        {item.lessonTitle}
+                      </span>
+                      <span className="text-emerald-700 dark:text-emerald-400 font-bold shrink-0">
+                        Open →
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {savedLessonsList.length > 0 && (
+              <div className="rounded-2xl glass-surface-elevated p-4 border border-white/80 dark:border-slate-800 space-y-2.5">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                  Saved Lessons ({savedLessonsList.length})
+                </h3>
+                <div className="space-y-1.5">
+                  {savedLessonsList.slice(0, 3).map((lesson) => (
+                    <div
+                      key={lesson.id}
+                      className="flex items-center justify-between px-3 py-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 text-xs"
+                    >
+                      <Link
+                        href={lesson.route}
+                        className="font-bold text-[var(--color-text-dark)] hover:text-emerald-700 truncate pr-2"
+                      >
+                        {lesson.title}
+                      </Link>
+                      <button
+                        onClick={() => handleBookmark(lesson.id)}
+                        className="text-[11px] font-semibold text-slate-500 hover:text-rose-600 cursor-pointer shrink-0"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 4. Search All Stages & Courses */}
+        <div className="rounded-2xl glass-surface-elevated p-3.5 border border-white/80 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative flex-1">
             <input
               type="text"
-              placeholder={
-                activeTab === "domains"
-                  ? "Search domains or tech (e.g. Docker, AI)..."
-                  : activeTab === "subjects"
-                    ? "Search CS subjects (e.g. DSA, OS, DBMS)..."
-                    : "Search languages (e.g. C++, Python, Java)..."
-              }
+              placeholder="Search all 11 stages, courses, or lessons (e.g. Pointers, DSA, Docker, RAG, SQL)..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl bg-white border border-slate-200 text-[var(--color-text-dark)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 shadow-2xs"
+              className="w-full pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[var(--color-text-dark)] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
             <span className="absolute left-3 top-2.5 text-slate-400">🔍</span>
           </div>
+          <div className="flex items-center gap-2 text-xs">
+            <button
+              onClick={() =>
+                setExpandedStageIds(new Set(LEARNING_STAGES.map((s) => s.id)))
+              }
+              className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-[var(--color-text-secondary)] hover:text-emerald-700 cursor-pointer"
+            >
+              Expand All
+            </button>
+            <button
+              onClick={() => setExpandedStageIds(new Set())}
+              className="px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold text-[var(--color-text-secondary)] hover:text-emerald-700 cursor-pointer"
+            >
+              Collapse All
+            </button>
+          </div>
         </div>
 
-        {/* VIEW 1: ALL 15 DOMAINS */}
-        {activeTab === "domains" && (
-          <div className="space-y-6 animate-fadeIn">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-extrabold text-[var(--color-text-dark)]">
-                  The 15 Major Engineering Knowledge Domains
-                </h2>
-                <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                  Comprehensive industry curricula across software development, AI, cloud, security, and systems engineering.
-                </p>
-              </div>
-              <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">
-                {filteredDomains.length} Domains Available
-              </span>
+        {/* 5. Collapsible Learning Stages (Stages 1–11) */}
+        <div className="space-y-4">
+          {filteredStages.length === 0 ? (
+            <div className="rounded-2xl glass-surface-elevated p-10 text-center text-sm text-[var(--color-text-secondary)]">
+              No stages, courses, or lessons matched &ldquo;{searchQuery}&rdquo;.
             </div>
+          ) : (
+            filteredStages.map((stage) => {
+              const isOpen =
+                searchQuery.trim().length > 0 || expandedStageIds.has(stage.id);
+              const stageLessons = stage.courses.flatMap((c) => c.lessons);
+              const stageDone = stageLessons.filter(
+                (l) =>
+                  completedSlugs.has(l.id) ||
+                  completedSlugs.has(l.route.replace("/lessons/", ""))
+              ).length;
+              const stagePercent =
+                stageLessons.length > 0
+                  ? Math.round((stageDone / stageLessons.length) * 100)
+                  : 0;
+              const nextCourse =
+                stage.courses.find((c) => {
+                  if (c.status !== "published") return false;
+                  const stats = getCourseStats(c);
+                  return stats.done < stats.total;
+                }) || stage.courses[0];
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredDomains.map((domain) => {
-                const isExpanded = expandedDomainId === domain.id;
-
-                return (
-                  <div
-                    key={domain.id}
-                    className="rounded-3xl glass-surface-elevated p-6 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-4 group"
+              return (
+                <section
+                  key={stage.id}
+                  className="rounded-3xl glass-surface-elevated border border-white/80 dark:border-slate-800 shadow-sm overflow-hidden"
+                >
+                  {/* Stage Header */}
+                  <button
+                    type="button"
+                    onClick={() => toggleStage(stage.id)}
+                    className="w-full p-5 sm:p-6 text-left flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-white/40 dark:hover:bg-slate-900/40 transition cursor-pointer"
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between">
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#16865A] to-[#75C99A] text-white flex items-center justify-center text-2xl shadow-md group-hover:scale-105 transition-transform">
-                          {domain.icon}
-                        </div>
-                        <button
-                          onClick={() => setExpandedDomainId(isExpanded ? null : domain.id)}
-                          className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 hover:bg-emerald-200 transition cursor-pointer"
-                        >
-                          {domain.courses.length} Master Courses {isExpanded ? "▲" : "▼"}
-                        </button>
+                    <div className="space-y-1.5 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xl">{stage.icon}</span>
+                        <h2 className="text-base sm:text-lg font-extrabold text-[var(--color-text-dark)]">
+                          {stage.title}
+                        </h2>
                       </div>
-
-                      <div>
-                        <h3 className="text-lg font-bold text-[var(--color-text-dark)] group-hover:text-[#16865A] transition-colors">
-                          {domain.title}
-                        </h3>
-                        <p className="text-xs text-[var(--color-text-secondary)] mt-1.5 leading-relaxed line-clamp-2">
-                          {domain.description}
+                      <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed max-w-3xl">
+                        {stage.description}
+                      </p>
+                      {nextCourse && (
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                          Next recommended course: {nextCourse.title}
                         </p>
-                      </div>
-
-                      {/* Tech Badges */}
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {domain.technologies.slice(0, 5).map((tech, i) => (
-                          <span
-                            key={i}
-                            className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200"
-                          >
-                            {tech}
-                          </span>
-                        ))}
-                        {domain.technologies.length > 5 && (
-                          <span className="text-[10px] font-semibold text-slate-500 px-1 py-0.5">
-                            +{domain.technologies.length - 5} more
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Inline Expanded Courses List */}
-                      {isExpanded && (
-                        <div className="pt-3 border-t border-slate-200/70 space-y-2.5 animate-fadeIn">
-                          <span className="text-[10px] font-bold text-slate-600 uppercase tracking-wider block">
-                            Included Master Courses ({domain.courses.length}):
-                          </span>
-                          <div className="space-y-2">
-                            {domain.courses.map((course) => (
-                              <div
-                                key={course.id}
-                                className="p-3 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-1.5"
-                              >
-                                <div className="flex items-center justify-between">
-                                  <h4 className="text-xs font-bold text-[var(--color-text-dark)] flex items-center gap-1.5">
-                                    <span>{course.icon}</span>
-                                    <span>{course.title}</span>
-                                  </h4>
-                                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                    {course.modules.length} Modules
-                                  </span>
-                                </div>
-                                <p className="text-[11px] text-[var(--color-text-secondary)] leading-snug line-clamp-2">
-                                  {course.subtitle}
-                                </p>
-                                <div className="pt-1 flex items-center justify-between text-[11px] border-t border-slate-100">
-                                  <span className="text-slate-500 font-medium">⏱️ {course.durationHours} hrs</span>
-                                  <Link
-                                    href={`/explore?domain=${domain.id}`}
-                                    className="font-bold text-emerald-700 hover:text-emerald-900"
-                                  >
-                                    View Syllabus →
-                                  </Link>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
                       )}
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                      <button
-                        onClick={() => setExpandedDomainId(isExpanded ? null : domain.id)}
-                        className="text-xs font-bold text-emerald-700 hover:text-emerald-900 flex items-center gap-1 cursor-pointer"
-                      >
-                        <span>{isExpanded ? "Hide Courses" : `View ${domain.courses.length} Courses`}</span>
-                        <span>{isExpanded ? "▲" : "▼"}</span>
-                      </button>
-                      <Link
-                        href={`/explore?domain=${domain.id}`}
-                        className="text-xs font-bold px-3 py-1.5 rounded-xl btn-emerald-gradient text-white shadow-2xs"
-                      >
-                        Explore Domain →
-                      </Link>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* VIEW 2: CORE CS SUBJECTS */}
-        {activeTab === "subjects" && (
-          <div className="space-y-6 animate-fadeIn">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-extrabold text-[var(--color-text-dark)] flex items-center gap-2">
-                  <span>📚</span>
-                  <span>Core Computer Science Disciplines ({filteredSubjects.length})</span>
-                </h2>
-                <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                  Essential university engineering subjects required for GATE, FAANG placement rounds, and software architecture.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredSubjects.map((sub) => (
-                <div
-                  key={sub.id}
-                  className="rounded-3xl glass-surface-elevated p-6 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-4"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-2xl">{sub.icon}</span>
-                      <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                        {sub.category}
+                    <div className="flex items-center gap-4 shrink-0">
+                      <div className="text-right space-y-1 min-w-[130px]">
+                        <div className="text-[11px] font-bold text-[var(--color-text-dark)]">
+                          {stage.courses.length} courses · {stageDone}/
+                          {stageLessons.length} lessons
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#16865A]"
+                            style={{ width: `${stagePercent}%` }}
+                          />
+                        </div>
+                      </div>
+                      <span className="text-sm font-bold text-[var(--color-text-secondary)]">
+                        {isOpen ? "▲" : "▼"}
                       </span>
                     </div>
+                  </button>
 
-                    <div>
-                      <h3 className="text-base font-bold text-[var(--color-text-dark)]">{sub.name}</h3>
-                      <p className="text-xs text-[var(--color-text-secondary)] mt-1 leading-relaxed">
-                        {sub.summary}
-                      </p>
+                  {/* Structured Course List */}
+                  {isOpen && (
+                    <div className="px-5 sm:px-6 pb-6 pt-2 border-t border-slate-200/60 dark:border-slate-800 space-y-3">
+                      {stage.courses.map((course) => {
+                        const stats = getCourseStats(course);
+                        const isCourseOpen =
+                          searchQuery.trim().length > 0 ||
+                          expandedCourseIds.has(course.id);
+
+                        return (
+                          <div
+                            key={course.id}
+                            className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3"
+                          >
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                              <div className="space-y-1 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h3 className="text-sm font-extrabold text-[var(--color-text-dark)]">
+                                    {course.title}
+                                  </h3>
+                                  {course.status === "coming_soon" ? (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                                      Coming Soon
+                                    </span>
+                                  ) : (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                                      {stats.done}/{stats.total} completed
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] text-slate-500 font-medium">
+                                    v{course.version} · Reviewed {course.lastReviewed}
+                                  </span>
+                                </div>
+
+                                <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                                  {course.description}
+                                </p>
+
+                                {course.prerequisites.length > 0 && (
+                                  <p className="text-[11px] text-slate-500 font-medium">
+                                    Prerequisites:{" "}
+                                    <span className="text-[var(--color-text-dark)] font-semibold">
+                                      {course.prerequisites.join(", ")}
+                                    </span>
+                                  </p>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {course.lessons.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleCourse(course.id)}
+                                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-[var(--color-text-secondary)] hover:text-emerald-700 cursor-pointer"
+                                  >
+                                    {isCourseOpen
+                                      ? "Hide Lessons"
+                                      : `${course.lessons.length} Lessons`}
+                                  </button>
+                                )}
+
+                                {course.status === "published" && stats.nextLesson ? (
+                                  <Link
+                                    href={stats.nextLesson.route}
+                                    className="px-3.5 py-1.5 rounded-xl btn-emerald-gradient text-white text-xs font-bold"
+                                  >
+                                    {stats.done > 0 ? "Continue →" : "Start →"}
+                                  </Link>
+                                ) : (
+                                  <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-bold">
+                                    In Authoring
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Expandable Chapter / Lesson Rows */}
+                            {isCourseOpen && course.lessons.length > 0 && (
+                              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
+                                {course.lessons.map((lesson, idx) => {
+                                  const isDone =
+                                    completedSlugs.has(lesson.id) ||
+                                    completedSlugs.has(
+                                      lesson.route.replace("/lessons/", "")
+                                    );
+                                  const isSaved = savedIds.includes(lesson.id);
+
+                                  return (
+                                    <div
+                                      key={lesson.id}
+                                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800 text-xs"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <span
+                                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-extrabold shrink-0 ${
+                                            isDone
+                                              ? "bg-emerald-600 text-white"
+                                              : "bg-slate-200 dark:bg-slate-800 text-[var(--color-text-dark)]"
+                                          }`}
+                                        >
+                                          {isDone ? "✓" : idx + 1}
+                                        </span>
+                                        <Link
+                                          href={lesson.route}
+                                          className="font-bold text-[var(--color-text-dark)] hover:text-emerald-700 truncate"
+                                        >
+                                          {lesson.title}
+                                        </Link>
+                                      </div>
+
+                                      <div className="flex items-center gap-3 shrink-0 pl-8 sm:pl-0">
+                                        <span className="text-[11px] text-slate-500">
+                                          {lesson.duration}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleBookmark(lesson.id)}
+                                          className={`text-[11px] font-bold cursor-pointer ${
+                                            isSaved
+                                              ? "text-amber-600"
+                                              : "text-slate-400 hover:text-slate-600"
+                                          }`}
+                                          title={
+                                            isSaved
+                                              ? "Remove bookmark"
+                                              : "Save lesson"
+                                          }
+                                        >
+                                          {isSaved ? "★ Saved" : "☆ Save"}
+                                        </button>
+                                        <Link
+                                          href={lesson.route}
+                                          className="font-bold text-emerald-700 dark:text-emerald-400 hover:underline"
+                                        >
+                                          {isDone ? "Review →" : "Open →"}
+                                        </Link>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-
-                    {/* Core Concepts */}
-                    <div className="space-y-1.5 pt-1">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase block">Key Concepts:</span>
-                      <div className="flex flex-wrap gap-1">
-                        {sub.coreConcepts.map((c, i) => (
-                          <span key={i} className="text-[11px] font-semibold bg-emerald-50 text-emerald-900 border border-emerald-200/80 px-2 py-0.5 rounded-md">
-                            {c}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <Link
-                      href={`/courses`}
-                      className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
-                    >
-                      View Full Curriculum →
-                    </Link>
-                    <Link
-                      href={`/lessons/${sub.lessonSlug}`}
-                      className="text-xs font-bold px-3 py-1.5 rounded-xl btn-emerald-gradient text-white shadow-xs"
-                    >
-                      Open Lessons
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* VIEW 3: ALL PROGRAMMING LANGUAGES */}
-        {activeTab === "languages" && (
-          <div className="space-y-6 animate-fadeIn">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-xl font-extrabold text-[var(--color-text-dark)] flex items-center gap-2">
-                  <span>💻</span>
-                  <span>All Programming Languages ({filteredLanguages.length})</span>
-                </h2>
-                <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
-                  From memory-managed systems code (C, Rust, Go) to high-level dynamic languages (Python, JavaScript, Dart).
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-              {filteredLanguages.map((lang) => (
-                <div
-                  key={lang.id}
-                  className="rounded-3xl glass-surface-elevated p-5 border border-white/80 shadow-md hover:shadow-xl transition-all flex flex-col justify-between space-y-3"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-2xl">{lang.icon}</span>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          completedSlugs.has(lang.lessonSlug)
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {completedSlugs.has(lang.lessonSlug) ? "✓ Completed · Revise" : "Open Track"}
-                      </span>
-                    </div>
-
-                    <div>
-                      <h3 className="text-base font-bold text-[var(--color-text-dark)]">{lang.name}</h3>
-                      <p className="text-[11px] font-semibold text-emerald-800">{lang.paradigm}</p>
-                    </div>
-
-                    <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                      {lang.tagline}
-                    </p>
-
-                    <div className="space-y-1 pt-1">
-                      <span className="text-[10px] font-bold text-slate-500 uppercase block">Used in industry:</span>
-                      <div className="flex flex-wrap gap-1">
-                        {lang.industryUsage.map((u, i) => (
-                          <span key={i} className="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
-                            {u}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <Link
-                      href={`/lessons/${lang.lessonSlug}`}
-                      className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
-                    >
-                      Start Learning →
-                    </Link>
-                    <Link
-                      href="/terminal"
-                      className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100"
-                    >
-                      Run in IDE
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
+                  )}
+                </section>
+              );
+            })
+          )}
+        </div>
       </div>
     </AmbientBackground>
   );
