@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireStaffRole } from "@/lib/supabase/auth";
 import {
   ENGINEERING_DOMAINS,
   getAllHubCourses,
@@ -14,6 +15,11 @@ let runtimeCustomLessons: { courseId: string; moduleId: string; lesson: HubLesso
 
 export async function GET(request: Request) {
   try {
+    const authCheck = await requireStaffRole(request, ["admin", "instructor"]);
+    if ("error" in authCheck) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+
     const { searchParams } = new URL(request.url);
     const domainId = searchParams.get("domainId");
     const query = searchParams.get("q")?.toLowerCase().trim();
@@ -85,6 +91,11 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const authCheck = await requireStaffRole(request, ["admin", "instructor"]);
+    if ("error" in authCheck) {
+      return NextResponse.json({ error: authCheck.error }, { status: authCheck.status });
+    }
+
     const body = await request.json();
     const { action, payload } = body;
 

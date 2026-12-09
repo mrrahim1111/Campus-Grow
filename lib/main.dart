@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'constants/app_colors.dart';
 import 'constants/app_strings.dart';
 import 'services/supabase_service.dart';
@@ -48,15 +49,37 @@ class CampusGrowApp extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    // If user has an active session, open MainShell, otherwise LoginScreen
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  @override
+  void initState() {
+    super.initState();
     if (SupabaseService.instance.isAuthenticated) {
-      return const MainShell();
+      SupabaseService.instance.hydrateCompletedLessons();
     }
-    return const LoginScreen();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<AuthState>(
+      stream: SupabaseService.instance.client.auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final session = snapshot.data?.session ??
+            SupabaseService.instance.client.auth.currentSession;
+        if (session != null) {
+          if (snapshot.data?.event == AuthChangeEvent.signedIn) {
+            SupabaseService.instance.hydrateCompletedLessons();
+          }
+          return const MainShell();
+        }
+        return const LoginScreen();
+      },
+    );
   }
 }

@@ -1,12 +1,9 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getAuthenticatedUser } from "@/lib/supabase/auth";
 import { getCreditTransactions, getCreditWallet, PLAN_ALLOWANCES } from "@/lib/credits";
 
-export async function GET() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+export async function GET(req: NextRequest) {
+  const { user } = await getAuthenticatedUser(req);
 
   if (!user) {
     return NextResponse.json({ error: "Authentication required" }, { status: 401 });

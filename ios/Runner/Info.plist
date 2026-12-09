@@ -8,6 +8,10 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>CampusGrow</string>
+	<key>NSCameraUsageDescription</key>
+	<string>CampusGrow uses your camera to capture a student profile picture.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>CampusGrow accesses your photo library so you can choose a student profile picture.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

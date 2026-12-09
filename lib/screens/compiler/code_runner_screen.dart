@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:http/http.dart' as http;
 import '../../constants/app_colors.dart';
 import '../../constants/app_strings.dart';
@@ -104,9 +105,13 @@ topPerformers.forEach(p => console.log(" • " + p));
     final stopwatch = Stopwatch()..start();
 
     try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
       final response = await http.post(
         Uri.parse('${AppStrings.webApiBaseUrl}/api/terminal/execute'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
         body: jsonEncode({
           'language': _selectedLanguage,
           'code': _codeController.text,
